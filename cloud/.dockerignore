@@ -1,0 +1,15 @@
+*
+!backend
+!backend/*.py
+!frontend
+!frontend/*.json
+!frontend/*.html
+!frontend/*.jsx
+!frontend/*.js
+!frontend/*.css
+!frontend/public
+!frontend/public/*
+!requirements.txt
+**/__pycache__
+**/node_modules
+**/dist
