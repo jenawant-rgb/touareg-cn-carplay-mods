@@ -899,3 +899,21 @@ def test_trip_records_and_daily_rollup_survive_snapshot_cleanup(tmp_path):
         assert row["km"] == 3.0 and row["tripCount"] == 1
         detail = c.get(f"/api/trip/{start}")
         assert detail.status_code == 200 and detail.json()["km"] == 3.0
+
+
+def test_maintenance_reminder_defaults_and_due_state(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    assert client.post("/api/snapshots", json=sample(now, odoKm=12345), headers=AUTH).is_success
+    data = client.get("/api/dashboard").json()["maintenance"]
+    assert data["lastOdoKm"] is None and data["intervalKm"] == 10000
+    assert data["currentOdoKm"] == 12345
+    assert client.post("/api/maintenance", json={"lastOdoKm": 12000, "intervalKm": 5000}).is_success
+    data = client.get("/api/dashboard").json()["maintenance"]
+    assert data["nextOdoKm"] == 17000
+    assert data["remainingKm"] == 4655
+    assert data["due"] is False and data["soon"] is False
+    assert client.post("/api/maintenance", json={"lastOdoKm": 12000, "intervalKm": 100}).status_code == 422
+    assert client.post("/api/maintenance", json={"lastOdoKm": 11000, "intervalKm": 1000}).is_success
+    data = client.get("/api/dashboard").json()["maintenance"]
+    assert data["remainingKm"] == -345 and data["due"] is True

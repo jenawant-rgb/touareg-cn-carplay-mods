@@ -197,6 +197,12 @@ class TankCapacity(BaseModel):
     capacityL: float = Field(ge=30, le=200)
 
 
+class Maintenance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lastOdoKm: float = Field(ge=0, le=9_999_999)
+    intervalKm: float = Field(ge=1000, le=50000)
+
+
 class Snapshot(BaseModel):
     # Match the Java snapshot, discarding unrelated cabin/driver information.
     model_config = ConfigDict(extra="ignore", allow_inf_nan=False, strict=True)
@@ -717,6 +723,13 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         write_setting("tank_capacity_l", payload.capacityL)
         notify_live()
         return {"ok": True, "capacityL": payload.capacityL}
+
+    @app.post("/api/maintenance", dependencies=[Depends(viewer)])
+    def set_maintenance(payload: Maintenance):
+        write_setting("service_last_odo_km", payload.lastOdoKm)
+        write_setting("service_interval_km", payload.intervalKm)
+        notify_live()
+        return {"ok": True}
 
     @app.get("/api/webauthn/status")
     def webauthn_status():
@@ -1312,6 +1325,47 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         save_trip_records(trips(rows, tank_capacity(), True))
 
 
+    def maintenance_payload(rows):
+        current = next(
+            (
+                _number(row["data"].get("odoKm"))
+                for row in rows
+                if _number(row["data"].get("odoKm")) is not None
+            ),
+            None,
+        )
+        try:
+            last = float(read_setting("service_last_odo_km"))
+        except (TypeError, ValueError):
+            last = None
+        try:
+            interval = float(read_setting("service_interval_km", 10000))
+            if not 1000 <= interval <= 50000:
+                interval = 10000
+        except (TypeError, ValueError):
+            interval = 10000
+        if last is None:
+            return dict(
+                lastOdoKm=None,
+                intervalKm=interval,
+                currentOdoKm=current,
+                nextOdoKm=None,
+                remainingKm=None,
+                due=False,
+            )
+        next_odo = round(last + interval, 1)
+        remaining = round(next_odo - current, 1) if current is not None else None
+        return dict(
+            lastOdoKm=last,
+            intervalKm=interval,
+            currentOdoKm=current,
+            nextOdoKm=next_odo,
+            remainingKm=remaining,
+            due=(remaining is not None and remaining <= 0),
+            soon=(remaining is not None and 0 < remaining <= 1000),
+        )
+
+
     def dashboard_payload():
         now = int(time.time())
         with engine.connect() as conn:
@@ -1398,6 +1452,7 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 for trip in all_trips[:50]
             ],
             analytics=dict(days=daily_summary()),
+            maintenance=maintenance_payload(rows),
             alerts=alerts[::-1][:50],
             alertsSeenAt=alerts_seen,
             parking=next(
