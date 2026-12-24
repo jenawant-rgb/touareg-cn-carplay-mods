@@ -638,7 +638,7 @@ function Records({ items, open, mode }) {
           ? "最近 60 次采集 · 点击查看详情"
           : mode === "trips"
             ? "按连续移动与停车读数估算，数据中断可能漏记。"
-            : "仅记录采集时已停车且门窗未关的事件。"}
+            : "停车时门窗未关，或油量 / 胎压越过低阈值时记录。"}
       </small>
       {!items.length && <div className="empty">暂无记录</div>}
       {items.map((r) =>
