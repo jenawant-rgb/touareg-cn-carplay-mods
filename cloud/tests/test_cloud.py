@@ -836,3 +836,66 @@ def test_pwa_shell_cache_policy(tmp_path):
             c.get("/assets/index-abc123.js").headers["cache-control"]
             == "public, max-age=31536000, immutable"
         )
+
+
+def test_battery_voltage_candidate_and_daily_stats(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    payload = sample(
+        now,
+        tires={"fl": 2.4, "fr": 2.5, "rl": 2.3, "rr": 2.2},
+        batteryVoltageV=12.4,
+        ignition=True,
+        outsideTempC=5.0,
+    )
+    assert client.post("/api/snapshots", json=payload, headers=AUTH).is_success
+    view = client.get("/api/dashboard").json()
+    latest = view["history"][0]["data"]
+    assert latest["batteryVoltageV"] == 12.4
+    assert latest["ignition"] is True
+    day = time.strftime("%Y-%m-%d", time.gmtime(now + 8 * 3600))
+    row = next(d for d in view["analytics"]["days"] if d["day"] == day)
+    assert row["tire"]["fl"] == 2.4
+    assert row["tire"]["fr"] == 2.5
+    assert row["outsideTempC"] == 5.0
+    assert row["battery"]["avgV"] == 12.4
+    assert row["battery"]["count"] == 1
+
+    # Out-of-range voltage is a probe candidate, so it must be dropped rather than shown.
+    bad = sample(now + 1, batteryVoltageV=90)
+    assert client.post("/api/snapshots", json=bad, headers=AUTH).is_success
+    assert client.get("/api/dashboard").json()["history"][0]["data"]["batteryVoltageV"] is None
+
+
+def test_trip_records_and_daily_rollup_survive_snapshot_cleanup(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "history.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        posts = [
+            sample(now - 600, parked=True, speedKmh=0, odoKm=1000),
+            sample(now - 570, parked=False, speedKmh=30, odoKm=1001),
+            sample(now - 540, parked=False, speedKmh=40, odoKm=1003),
+            sample(now - 510, parked=True, speedKmh=0, odoKm=1004),
+        ]
+        for p in posts:
+            assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
+        day = time.strftime("%Y-%m-%d", time.gmtime((now - 510) + 8 * 3600))
+        before = c.get("/api/dashboard").json()
+        assert before["trips"][0]["km"] == 3.0
+        row = next(d for d in before["analytics"]["days"] if d["day"] == day)
+        assert row["km"] == 3.0 and row["tripCount"] == 1
+        start = before["trips"][0]["start"]
+
+        # Wipe the raw snapshots as if the 8640-row window had rolled over.
+        with sqlite3.connect(db) as db_conn:
+            db_conn.execute("DELETE FROM snapshots")
+        after = c.get("/api/dashboard").json()
+        assert after["trips"] == []
+        row = next(d for d in after["analytics"]["days"] if d["day"] == day)
+        assert row["km"] == 3.0 and row["tripCount"] == 1
+        detail = c.get(f"/api/trip/{start}")
+        assert detail.status_code == 200 and detail.json()["km"] == 3.0

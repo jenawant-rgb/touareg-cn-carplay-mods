@@ -134,6 +134,35 @@ fuel_events = Table(
 )
 
 
+trip_records = Table(
+    "trip_records",
+    DB,
+    Column("start", BigInteger, primary_key=True),
+    Column("end", BigInteger, nullable=False),
+    Column("km", Float, nullable=False),
+    Column("payload", JSON, nullable=False),
+    Column("recorded", BigInteger, nullable=False),
+)
+
+
+daily_stats = Table(
+    "daily_stats",
+    DB,
+    Column("day", String(10), primary_key=True),  # UTC+8 local calendar day
+    Column("tire_sum", JSON, nullable=False),
+    Column("tire_count", JSON, nullable=False),
+    Column("tire_min", JSON, nullable=False),
+    Column("outside_sum", Float, nullable=False),
+    Column("outside_count", Integer, nullable=False),
+    Column("battery_sum", Float, nullable=False),
+    Column("battery_count", Integer, nullable=False),
+    Column("battery_min", Float),
+    Column("battery_max", Float),
+    Column("samples", Integer, nullable=False),
+    Column("updated_at", BigInteger, nullable=False),
+)
+
+
 class CollectionFailure(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     attempted: int
@@ -141,7 +170,13 @@ class CollectionFailure(BaseModel):
 
 
 DAY = 86400
+LOCAL_TZ_OFFSET = 8 * 3600
+TIRE_KEYS = ("fl", "fr", "rl", "rr")
 OPENINGS = ("doorsOpen", "windowsOpen", "roofOpen", "trunkOpen")
+
+
+def local_day(captured):
+    return time.strftime("%Y-%m-%d", time.gmtime(int(captured) + LOCAL_TZ_OFFSET))
 
 
 class Position(BaseModel):
@@ -183,6 +218,8 @@ class Snapshot(BaseModel):
     outsideTempC: float | None = None
     oilTempC: float | None = None
     tires: dict[str, float | None] = Field(default_factory=dict)
+    batteryVoltageV: float | None = None
+    ignition: StrictBool | None = None
     position: Position | None = None
 
     def clean(self):
@@ -209,10 +246,12 @@ class Snapshot(BaseModel):
             "outsideTempC": (-60, 80),
             "oilTempC": (-50, 220),
             "speedKmh": (0, 350),
+            "batteryVoltageV": (5, 30),
         }.items():
             data[k] = valid(getattr(self, k), *bounds)
         if data["speedKmh"] is None or (data["parked"] and data["speedKmh"] > 0):
             data["parked"] = None
+        data["ignition"] = self.ignition if self.dashValid else None
         if self.position is not None:
             data["position"] = self.position.model_dump()
         return data
@@ -834,11 +873,13 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                         captured=upload.captured, received=now, data=data
                     )
                 )
+                record_daily_stats(conn, upload.captured, data)
                 conn.execute(
                     delete(snapshots).where(snapshots.c.captured < now - 30 * DAY)
                 )
         except IntegrityError:
             raise HTTPException(409, "Duplicate capture time")
+        refresh_analytics()
         notify_live()
         return {"ok": True}
 
@@ -873,11 +914,13 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 conn.execute(
                     snapshots.insert().values(captured=now, received=now, data=data)
                 )
+                record_daily_stats(conn, now, data)
                 conn.execute(
                     delete(snapshots).where(snapshots.c.captured < now - 30 * DAY)
                 )
         except IntegrityError:
             raise HTTPException(409, "Duplicate capture time")
+        refresh_analytics()
         notify_live()
         return {"ok": True, "now": now}
 
@@ -1077,6 +1120,198 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         )
 
 
+    def record_daily_stats(conn, captured, data):
+        """Incrementally keep light long-term daily aggregates (UTC+8 day)."""
+        day = local_day(captured)
+        current = (
+            conn.execute(select(daily_stats).where(daily_stats.c.day == day))
+            .mappings()
+            .first()
+        )
+        if current is None:
+            stats = dict(
+                day=day,
+                tire_sum={},
+                tire_count={},
+                tire_min={},
+                outside_sum=0.0,
+                outside_count=0,
+                battery_sum=0.0,
+                battery_count=0,
+                battery_min=None,
+                battery_max=None,
+                samples=0,
+                updated_at=int(captured),
+            )
+        else:
+            stats = dict(current)
+        sums = dict(stats.get("tire_sum") or {})
+        counts = dict(stats.get("tire_count") or {})
+        lows = dict(stats.get("tire_min") or {})
+        if data.get("parked") is True:
+            for key in TIRE_KEYS:
+                value = _number((data.get("tires") or {}).get(key))
+                if value is None:
+                    continue
+                sums[key] = round(float(sums.get(key, 0.0)) + value, 3)
+                counts[key] = int(counts.get(key, 0)) + 1
+                if key not in lows or value < lows[key]:
+                    lows[key] = value
+            outside = _number(data.get("outsideTempC"))
+            if outside is not None:
+                stats["outside_sum"] = float(stats.get("outside_sum") or 0.0) + outside
+                stats["outside_count"] = int(stats.get("outside_count") or 0) + 1
+        voltage = _number(data.get("batteryVoltageV"))
+        if voltage is not None:
+            stats["battery_sum"] = float(stats.get("battery_sum") or 0.0) + voltage
+            stats["battery_count"] = int(stats.get("battery_count") or 0) + 1
+            stats["battery_min"] = (
+                voltage
+                if stats.get("battery_min") is None
+                else min(float(stats["battery_min"]), voltage)
+            )
+            stats["battery_max"] = (
+                voltage
+                if stats.get("battery_max") is None
+                else max(float(stats["battery_max"]), voltage)
+            )
+        stats.update(
+            tire_sum=sums,
+            tire_count=counts,
+            tire_min=lows,
+            samples=int(stats.get("samples") or 0) + 1,
+            updated_at=int(captured),
+        )
+        if current is None:
+            conn.execute(daily_stats.insert().values(**stats))
+        else:
+            conn.execute(
+                daily_stats.update()
+                .where(daily_stats.c.day == day)
+                .values(**{k: v for k, v in stats.items() if k != "day"})
+            )
+
+    def save_trip_records(items):
+        """Persist completed trips so week/month analytics survive the raw window."""
+        if not items:
+            return
+        now = int(time.time())
+        try:
+            with engine.begin() as conn:
+                existing = set(
+                    conn.execute(select(trip_records.c.start)).scalars().all()
+                )
+                for trip in items:
+                    if trip["start"] in existing:
+                        continue
+                    conn.execute(
+                        trip_records.insert().values(
+                            start=trip["start"],
+                            end=trip["end"],
+                            km=trip["km"],
+                            payload=trip,
+                            recorded=now,
+                        )
+                    )
+        except IntegrityError:
+            pass
+
+    def daily_summary(days=30):
+        now = int(time.time())
+        cutoff = local_day(now - (days - 1) * DAY)
+        with engine.connect() as conn:
+            stored = (
+                conn.execute(
+                    select(daily_stats)
+                    .where(daily_stats.c.day >= cutoff)
+                    .order_by(daily_stats.c.day)
+                )
+                .mappings()
+                .all()
+            )
+            trip_rows = conn.execute(
+                select(
+                    trip_records.c.start, trip_records.c.end, trip_records.c.km
+                ).where(trip_records.c.start >= now - days * DAY)
+            ).all()
+        out = {}
+        for row in stored:
+            day = row["day"]
+            tire = {}
+            for key in TIRE_KEYS:
+                count = (row["tire_count"] or {}).get(key, 0)
+                tire[key] = (
+                    round((row["tire_sum"] or {}).get(key, 0.0) / count, 2)
+                    if count
+                    else None
+                )
+            out[day] = dict(
+                day=day,
+                km=0.0,
+                driveSec=0,
+                tripCount=0,
+                tire=tire,
+                tireSamples=sum((row["tire_count"] or {}).values()),
+                outsideTempC=(
+                    round(row["outside_sum"] / row["outside_count"], 1)
+                    if row["outside_count"]
+                    else None
+                ),
+                battery=dict(
+                    avgV=(
+                        round(row["battery_sum"] / row["battery_count"], 2)
+                        if row["battery_count"]
+                        else None
+                    ),
+                    minV=row["battery_min"],
+                    maxV=row["battery_max"],
+                    count=row["battery_count"] or 0,
+                ),
+            )
+        for start, end, km in trip_rows:
+            day = local_day(start)
+            if day > local_day(now) or day < cutoff:
+                continue
+            item = out.setdefault(
+                day,
+                dict(
+                    day=day,
+                    km=0.0,
+                    driveSec=0,
+                    tripCount=0,
+                    tire={k: None for k in TIRE_KEYS},
+                    tireSamples=0,
+                    outsideTempC=None,
+                    battery=dict(avgV=None, minV=None, maxV=None, count=0),
+                ),
+            )
+            item["km"] = round(item["km"] + km, 1)
+            item["driveSec"] += max(0, int(end - start))
+            item["tripCount"] += 1
+        return [out[k] for k in sorted(out)]
+
+    def recent_rows(now=None):
+        now = now or int(time.time())
+        with engine.connect() as conn:
+            return (
+                conn.execute(
+                    select(snapshots)
+                    .where(snapshots.c.captured >= now - DAY * 30)
+                    .order_by(snapshots.c.captured.desc())
+                    .limit(8640)
+                )
+                .mappings()
+                .all()
+            )
+
+    def refresh_analytics(rows=None):
+        """Keep derived trip/fuel records current even when no browser is open."""
+        if rows is None:
+            rows = recent_rows()
+        save_fuel_events(rows)
+        save_trip_records(trips(rows, tank_capacity(), True))
+
+
     def dashboard_payload():
         now = int(time.time())
         with engine.connect() as conn:
@@ -1128,6 +1363,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                     .all()
                 )
                 controls = dict(actions=actions, reason=reason, history=history)
+        all_trips = trips(rows, tank_capacity(), True)
+        save_trip_records(all_trips)
         save_fuel_events(rows)
         alerts = []
         previous = set()
@@ -1156,7 +1393,11 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 else "stale"
             ),
             history=rows[:60],
-            trips=trips(rows, tank_capacity())[:50],
+            trips=[
+                {k: v for k, v in trip.items() if k != "track"}
+                for trip in all_trips[:50]
+            ],
+            analytics=dict(days=daily_summary()),
             alerts=alerts[::-1][:50],
             alertsSeenAt=alerts_seen,
             parking=next(
@@ -1183,6 +1424,11 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
     def trip_detail(start: int):
         now = int(time.time())
         with engine.connect() as conn:
+            stored = conn.scalar(
+                select(trip_records.c.payload).where(trip_records.c.start == start)
+            )
+            if stored is not None:
+                return stored
             rows = (
                 conn.execute(
                     select(snapshots)
