@@ -1,10 +1,12 @@
-# Noto Sans CJK SC — SIL Open Font License 1.1
+# Dashboard fonts — SIL Open Font License 1.1
 
-Used by `src/cl_render/dash_font.h`: glyph bitmaps for the cluster info box (row labels such as 功率/扭矩/G 值, digits and units, two sizes),
-pre-rendered from Noto Sans CJK SC (Regular, Medium, Bold) with `src/cl_render/gen_dash_font.py`.
-The font software itself is not included. Source: https://github.com/notofonts/noto-cjk
+The simulator embeds renamed WOFF2 subsets. The native information cards use
+bitmap glyphs generated from the same subsets by `src/cl_render/gen_dash_font.py`.
+The source file hashes are in `tools/preview/index.html`.
 
-Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Noto is a trademark of Google Inc.
+- [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) (DashLabels). Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+- [Barlow Semi Condensed](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) (DashStandard) and [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) (DashSport). Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow).
+- [Inter](https://github.com/google/fonts/tree/main/ofl/inter) (DashSimple). Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter).
 
 ```
 -----------------------------------------------------------

@@ -144,6 +144,7 @@ static void test_http_security_and_routing(void) {
         assert(dc.acc_up == 55);
         assert(dc.car_up + dc.acc_up <= 90);
         assert(dc.tank_l == 90);
+        assert(dc.font_style == 0);
     }
 
     /* 2) Missing web.pin -> MUST fail-closed (503 pin_unconfigured), never allow access */
@@ -924,7 +925,7 @@ static void test_http_security_and_routing(void) {
             assert(strstr(dbuf, "car_up=42") != NULL);
 
             /* Issue #44: POST /api/dash 强钳位 car_up ∈ [0,150]、acc_up ∈ [0,90] 且合计 <= 150（保留 car_up、裁切 acc_up） */
-            const char *b_clamp1 = "items=rpm,speed&show=1&r_items=&r_show=0&car_up=135&acc_up=40";
+            const char *b_clamp1 = "items=rpm,speed&show=1&r_items=&r_show=0&car_up=135&acc_up=40&font_style=2";
             char req_d1[512];
             int n_d1 = snprintf(req_d1, sizeof(req_d1),
                 "POST /api/dash HTTP/1.1\r\nHost: 10.174.189.1:8080\r\nX-Pin: 839201\r\n"
@@ -943,6 +944,10 @@ static void test_http_security_and_routing(void) {
             assert(strstr(dbuf2, "acc_up=15\n") != NULL);
             run_http_req(req_st, strlen(req_st), ip_owner, resp, sizeof(resp));
             assert(strstr(resp, "\"car_up\":135,\"acc_up\":15") != NULL);
+
+            assert(strstr(resp, "\"font_style\":2") != NULL);
+            assert(save_dash_conf("items=rpm&font_style=4") == -2);
+            assert(save_dash_conf("items=rpm&font_style=1x") == -2);
 
             /* Issue #44: 非法大数 car_up=180&acc_up=95 -> 钳位为 150, 0 */
             const char *b_clamp2 = "items=rpm,speed&show=1&r_items=&r_show=0&car_up=180&acc_up=95";
@@ -964,6 +969,8 @@ static void test_http_security_and_routing(void) {
             run_http_req(req_st, strlen(req_st), ip_owner, resp, sizeof(resp));
             assert(strstr(resp, "\"car_up\":150,\"acc_up\":0") != NULL);
 
+            /* A legacy client can save unrelated settings without clearing the font. */
+            assert(strstr(resp, "\"font_style\":2") != NULL);
             /* Issue #44: parse_dash_conf 读取手工篡改的超限配置时亦强钳位 */
             write_pin_file(dconf, "items=rpm,speed\ncar_up=135\nacc_up=40\n");
             invalidate_dash_conf_cache();

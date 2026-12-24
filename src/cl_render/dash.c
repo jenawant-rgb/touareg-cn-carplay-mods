@@ -4,7 +4,7 @@
  * Translucent dark cards on the left/right of the CarPlay map on the instrument cluster, aligned flush with
  * the cluster's lower gear/speed trapezoid corners (left x=5..300, right x=1620..1915, both 295px wide).
  * Features:
- *   - Bold pre-rendered Noto Sans CJK SC glyphs (up to 46px value digits) across all 52 telemetry items;
+ *   - Pre-rendered Noto Sans SC labels and selectable numeric fonts across all 52 telemetry items;
  *   - Inline sport gauges beneath dynamic rows (bars=1 default, bars=0 to disable):
  *       1) Segmented slanted sport blocks (with redline tail blocks) for RPM, power, torque, pedal, brake;
  *       2) Center-zero bipolar slider bar (with center white tick) for G-force, steering angle, pitch & roll;
@@ -300,7 +300,14 @@ static void dash_read_conf_line1(const char *l) {
     else if (sscanf(l, "smooth = %d", &v) == 1) g_dash_conf.smooth = v ? 1 : 0;
 }
 
+/* Shared by both cards. Missing or invalid settings select classic Noto Sans SC. */
+static int dash_font_style;
 static void dash_read_conf_line(const char *l) {
+    char style[12];
+    if (sscanf(l, " font_style = %11s", style) == 1) {
+        dash_font_style = style[0] >= '0' && style[0] <= '3' && !style[1] ? style[0] - '0' : 0;
+        return;
+    }
     while (*l == ' ' || *l == '\t') l++;
     if (!strncmp(l, "r_", 2)) {
         int prev = g_box_cur; dash_use(1); dash_read_conf_line1(l + 2); dash_use(prev);
@@ -343,21 +350,14 @@ static int dash_str_w(const char *s) {
     return w;
 }
 
-static void dash_fonts(int sz) {   /* 0 xlarge 46px, 1 large 41px, 2 medium 35px, 3 compact 29px */
+static void dash_fonts(int sz) {
     L_fidx = sz < 0 ? 0 : (sz > 3 ? 3 : sz);
-    if (L_fidx == 1) {
-        L_val = dash_m_val; L_nval = DASH_M_VAL_N; L_lab = dash_m_lab; L_nlab = DASH_M_LAB_N;
-        L_unit = dash_m_unit; L_nunit = DASH_M_UNIT_N;
-    } else if (L_fidx == 0) {
-        L_val = dash_n_val; L_nval = DASH_N_VAL_N; L_lab = dash_n_lab; L_nlab = DASH_N_LAB_N;
-        L_unit = dash_n_unit; L_nunit = DASH_N_UNIT_N;
-    } else if (L_fidx == 2) {
-        L_val = dash_c_val; L_nval = DASH_C_VAL_N; L_lab = dash_c_lab; L_nlab = DASH_C_LAB_N;
-        L_unit = dash_c_unit; L_nunit = DASH_C_UNIT_N;
-    } else {
-        L_val = dash_s_val; L_nval = DASH_S_VAL_N; L_lab = dash_s_lab; L_nlab = DASH_S_LAB_N;
-        L_unit = dash_s_unit; L_nunit = DASH_S_UNIT_N;
-    }
+    L_val = dash_values[dash_font_style][L_fidx];
+    L_nval = sizeof dash_val_0_0 / sizeof *L_val;
+    L_lab = L_fidx < 2 ? dash_lab_26 : dash_lab_24;
+    L_nlab = sizeof dash_lab_24 / sizeof *L_lab;
+    L_unit = dash_units[dash_font_style];
+    L_nunit = sizeof dash_unit_0 / sizeof *L_unit;
 }
 
 static int dash_max_row_need(int gap, int ugap) {
@@ -398,12 +398,14 @@ static void dash_layout(void) {
      *   6 rows   : 49px/row -> 308px (full 41px L bold digits + 7px inline sport bar)
      *   7 rows   : 42px/row -> 308px (35px M bold digits)
      *   8-10 rows: 30px/row -> up to 308px (29px S bold digits) */
-    static const int ROW_H[4] = { 59, 49, 42, 30 }, PAD_Y[4] = { 6, 7, 7, 4 }, BASE[4] = { 16, 14, 12, 10 };
+    static const int ROW_H[4] = { 59, 49, 42, 30 }, PAD_Y[4] = { 6, 7, 7, 4 };
     int sz = g_dash_conf.compact, autosz = sz < 0 || sz > 2;
     if (!autosz) sz = sz == 0 ? 0 : sz + 1;
     else {
         for (sz = 0; sz < 3; sz++) if (PAD_Y[sz] * 2 + g_nrows * ROW_H[sz] <= g_dash_conf.max_h) break;
     }
+    /* Explicit compact settings cannot exceed the available height. */
+    while (sz < 3 && PAD_Y[sz] * 2 + g_nrows * ROW_H[sz] > g_dash_conf.max_h) sz++;
     int szh = sz;
     int target = g_dash_conf.right > g_dash_conf.x ? g_dash_conf.right - g_dash_conf.x : 0;
     int rneed = 0, pad = DASH_PAD_X, gap = DASH_GAP, ugap = 5;
@@ -419,7 +421,7 @@ static void dash_layout(void) {
         if (need <= target || !autosz || sz == 3) break;
         sz++;
     }
-    L_row_h = ROW_H[szh]; L_pad_y = PAD_Y[szh]; L_base_off = BASE[sz];
+    L_row_h = ROW_H[szh]; L_pad_y = PAD_Y[szh]; L_base_off = L_val[0].base - L_val[0].h / 2;
     /* When <= 4 rows, stretch row height up to 73px so bars and huge digits breathe naturally inside 308px */
     if (szh == 0 && g_nrows > 0 && g_nrows <= 4) {
         int rh = (g_dash_conf.max_h - L_pad_y * 2) / g_nrows;
@@ -891,13 +893,14 @@ static void dash_draw_row_bar(int it, const dash_vals_t *v, int x0, int y0, int 
     }
 }
 
-static void dash_blit_mask(const dash_glyph *gl, int x, int top, int c) {
+static void dash_blit_mask(const dash_glyph *gl, int x, int top, int c, int width) {
     const int W = g_dash_w, H = g_dash_h;
     for (int y = 0; y < gl->h; y++) {
         int py = top + y; if (py < 0 || py >= H) continue;
-        for (int i = 0; i < gl->w; i++) {
+        for (int i = 0; i < width; i++) {
             int px = x + i; if (px < 0 || px >= W) continue;
-            int cov = gl->bm[y * gl->w + i];
+            int sx = width == gl->w ? i : (2 * i + 1) * gl->w / (2 * width);
+            int cov = gl->bm[y * gl->w + sx];
             if (!cov) continue;
             uint32_t d = g_dash_px[py * W + px];
             int da = d >> 24, dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
@@ -907,15 +910,21 @@ static void dash_blit_mask(const dash_glyph *gl, int x, int top, int c) {
     }
 }
 
-static void dash_draw_value(const char *s, int x_right, int base_y, int c) {
-    int x = x_right - dash_str_w(s);
+static void dash_draw_value(const char *s, int x_left, int x_right, int base_y, int c) {
+    /* Fit actual data (including warning suffixes and substituted rows) between label and unit. */
+    int total = dash_str_w(s), room = x_right - x_left;
+    if (room <= 0 || total <= 0) return;
+    int width = total < room ? total : room;
+    int x = x_right - width, advance = 0;
     char k[5];
     for (const char *p = s; *p; ) {
         p = dash_next_char(p, k);
         const dash_glyph *gl = dash_find(L_val, L_nval, k);
         if (!gl) continue;
-        dash_blit_mask(gl, x, base_y - gl->base, c);
-        x += gl->adv;
+        advance += gl->adv;
+        int next = x_right - width + advance * width / total;
+        dash_blit_mask(gl, x, base_y - gl->base, c, next - x);
+        x = next;
     }
 }
 
@@ -1099,8 +1108,7 @@ static void dash_render(const dash_vals_t *v) {
         int base = top + txt_h / 2 + L_base_off;
 
         const dash_glyph *lg = dash_find(L_lab, L_nlab, g_items[it].label);
-        if (lg && lg->base < 0) dash_blit_mask(lg, L_lab_x, top + (txt_h - lg->h) / 2, C_LAB);
-        else if (lg) dash_blit_mask(lg, L_lab_x, base - 2 - lg->base, C_LAB);
+        if (lg) dash_blit_mask(lg, L_lab_x, top + (txt_h - lg->h) / 2, C_LAB, lg->w);
 
         /* Right-align [value] [unit] flush to the card's right inner margin (matching OEM / sport reference card) */
         int right_edge = g_dash_w - L_lab_x;
@@ -1109,11 +1117,11 @@ static void dash_render(const dash_vals_t *v) {
             const dash_glyph *ug = dash_find(L_unit, L_nunit, unit);
             if (ug) {
                 int ux = right_edge - ug->adv;
-                dash_blit_mask(ug, ux, base - 1 - ug->base, C_UNIT);
+                dash_blit_mask(ug, ux, top + (txt_h - ug->h) / 2, C_UNIT, ug->w);
                 val_r = ux - L_unit_x;
             }
         }
-        dash_draw_value(val, val_r, base, C_VAL);
+        dash_draw_value(val, L_lab_x + (lg ? lg->adv : 0) + 6, val_r, base, C_VAL);
 
         if (has_bar) {
             int bar_y = top + L_row_h - bar_h - (L_row_h >= 52 ? 4 : 3);

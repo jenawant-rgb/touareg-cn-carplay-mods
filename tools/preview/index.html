@@ -2201,17 +2201,9 @@ window.MY_THEME_TEMPLATE = "/*\n * =============================================
     const c = g2d;
     c.save();
 
-    // 地图上缘两角与状态栏相接，导航摘要独立悬浮。
+    // 原车仪表自行绘制状态栏及下方挡位、车速遮罩，保留原厂轮廓。
     c.fillStyle = "rgba(5,8,14,0.96)";
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(W, 0);
-    c.lineTo(W, 100);
-    c.arcTo(W, 82, W - 18, 82, 18);
-    c.lineTo(18, 82);
-    c.arcTo(0, 82, 0, 100, 18);
-    c.closePath();
-    c.fill();
+    c.fillRect(0, 0, W, 82);
     if (bus.nav.live) {
       c.fillStyle = "rgba(8,14,24,0.86)";
       c.beginPath();
@@ -2231,23 +2223,12 @@ window.MY_THEME_TEMPLATE = "/*\n * =============================================
       c.fillText(bus.nav.remDistKm.toFixed(1) + " km   ·   " + bus.nav.road + "   ·   " + bus.nav.eta, 960, 130);
     }
 
-    // 两侧遮罩保留原车斜边，圆弧过渡到地图侧边与底边。
+    // 2. 左下原车挡位斜梯形 & 右下车速斜梯形（干净原厂深色质感，无亮色描边）
     c.fillStyle = "rgba(6,9,15,0.94)";
-    for (const right of [false, true]) {
-      c.save();
-      if (right) { c.translate(W, 0); c.scale(-1, 1); }
-      const shoulder = right ? 308 : 314;
-      const foot = shoulder + 154;
-      c.beginPath();
-      c.moveTo(0, 502);
-      c.arcTo(0, 518, shoulder, 518, 16);
-      c.arcTo(shoulder, 518, foot, H, 46);
-      c.arcTo(foot, H, foot + 80, H, 46);
-      c.lineTo(0, H);
-      c.closePath();
-      c.fill();
-      c.restore();
-    }
+    c.strokeStyle = "rgba(255,255,255,0.08)";
+    c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(0, 518); c.lineTo(314, 518); c.lineTo(468, H); c.lineTo(0, H); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(1612, 518); c.lineTo(W, 518); c.lineTo(W, H); c.lineTo(1458, H); c.closePath(); c.fill(); c.stroke();
 
     c.fillStyle = "#f8fafc";
     c.font = "800 44px -apple-system,SF Pro Display,sans-serif";

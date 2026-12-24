@@ -1703,7 +1703,7 @@ static void test_v255_render_theme_fixes(void) {
         assert(strcmp(out, "9.5") == 0);
     }
 
-    /* 11f. [A-P2-1] 默认 6 项经典信息框 m 档使用 24px 标签且完整落于 295x308 安全区内 */
+    /* 11f. [A-P2-1] 默认 6 项经典信息框 m 档使用 26px 标签且完整落于 295x308 安全区内 */
     {
         dash_use(0);
         g_dash_conf.x = 5; g_dash_conf.right = 300; g_dash_conf.max_h = 308; g_dash_conf.compact = -1;
@@ -1712,7 +1712,9 @@ static void test_v255_render_theme_fixes(void) {
         g_rows[3] = IT_RPM;   g_rows[4] = IT_OIL;    g_rows[5] = IT_GEARBOX;
         dash_layout();
         assert(L_fidx == 1 && g_dash_w == 295 && g_dash_h == 308);
-        assert(L_lab[0].h == 35); /* 24px Noto Sans CJK SC Bold (同 n 档) */
+        assert(L_lab == dash_lab_26);
+        const dash_glyph *label = dash_find(L_lab, L_nlab, "变速箱油温");
+        assert(label && label->adv == 130 && label->h <= L_row_h - 12);
         dash_vals_t v;
         dash_parse("p=180 tq=420 gx=0.35 gy=-0.12 rpm=4200 oil=96 gbt=82 str=180", &v);
         dash_render(&v);
@@ -1738,7 +1740,7 @@ static void test_v255_render_theme_fixes(void) {
         assert(v23_off_has_incline(&raw) == 0);
     }
 
-    printf("  [PASS] v25.5 render/theme fixes: sel_watch stale next/prev, steer polarity, O(1) nav_math, dash_parse strtod, tires/fuel/gearbox/cons, 24px m-tier, offroad hdg/incline\n");
+    printf("  [PASS] v25.5 render/theme fixes: sel_watch stale next/prev, steer polarity, O(1) nav_math, dash_parse strtod, tires/fuel/gearbox/cons, 26px m-tier, offroad hdg/incline\n");
 }
 
 /* ---------- 12. cl_probe Bonjour bcm1 过滤防呆（防止车不熄火重连误报未解锁） ---------- */

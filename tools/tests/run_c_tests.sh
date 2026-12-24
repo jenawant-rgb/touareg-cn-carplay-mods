@@ -9,6 +9,10 @@ SAN_FLAGS="-Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-f
 TMPDIR_TESTS=$(mktemp -d /tmp/touareg_c_tests.XXXXXX)
 trap 'rm -rf "$TMPDIR_TESTS"' EXIT
 
+echo "Dashboard fonts (ASan + UBSan)..."
+$CC $SAN_FLAGS -Wno-unused-function -Isrc/common tools/tests/test_dash_fonts.c -lm -lpthread -o "$TMPDIR_TESTS/test_dash_fonts"
+"$TMPDIR_TESTS/test_dash_fonts"
+
 echo "[1/6] test_wired_rg (ASan + UBSan)..."
 $CC $SAN_FLAGS -Isrc/cluster-probe/wired \
     src/cluster-probe/wired/cl_wired_rg.c src/cluster-probe/wired/test_wired_rg.c \

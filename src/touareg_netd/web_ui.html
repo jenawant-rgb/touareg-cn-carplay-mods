@@ -502,7 +502,16 @@ body.dark{color-scheme:dark}
         </div>
 
         <div class="card">
-          <h2>氛围灯主色、导航卡与车标位置</h2>
+          <h2>信息卡、导航卡与车标位置</h2>
+          <div class="row stack">
+            <label for="font_style">车辆卡片字体<span class="sub">左右卡片共用，保存后刷新仪表。中文标签保持不变。</span></label>
+            <select id="font_style" class="write-act">
+              <option value="0">经典 · Noto Sans SC</option>
+              <option value="1">德系 · Barlow Semi Condensed</option>
+              <option value="2">运动 · Barlow Condensed</option>
+              <option value="3">简约 · Inter</option>
+            </select>
+          </div>
           <div class="row stack">
             <label>氛围灯主题主色 (accent)<span class="sub">一键匹配途锐车内氛围灯，信息框顶边与进度条同步变色</span></label>
             <div class="sw-row" id="accSw">
@@ -1534,6 +1543,7 @@ async function loadStatus(){
     lOn=d.show!=0;rOn=d.r_show==1;
     $('bars').checked=d.bars!==0;
     $('smooth').checked=d.smooth!==0;
+    $('font_style').value=String(d.font_style||0);
     applyAccentUi(d.accent||'#22d3ee');
     ['car_up','acc_up','alpha','tank_l','trip_base','nav_tz'].forEach(k=>{if(d[k]!==undefined)$(k).value=d[k];});
     syncCarAccUp('init',true);
@@ -1610,7 +1620,7 @@ $('btnSaveDash').onclick=async()=>{
       amap_turn:$('amap_turn').checked?'3':'0',alpha:$('alpha').value||'200',
       tank_l:$('tank_l').value||'90',lat_flip:$('lat_flip').checked?1:0,
       nav_box:nm==='off'?0:(nm.endsWith('_always')?2:1),nav_side:nm.startsWith('left')?'left':'right',
-      nav_tz:$('nav_tz').value||'8',trip_base:$('trip_base').value||'0'
+      font_style:$('font_style').value,nav_tz:$('nav_tz').value||'8',trip_base:$('trip_base').value||'0'
     });
     toast(j.msg||'已保存并刷新仪表');
   }catch(e){toast('保存失败: '+e.message);}

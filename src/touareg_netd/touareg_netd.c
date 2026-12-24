@@ -1464,7 +1464,7 @@ typedef struct {
     char r_items[256];
     char nav_side[16];
     char accent[12];
-    int show, r_show, bars, smooth, car_up, acc_up, amap_turn, alpha, tank_l, lat_flip, nav_box, nav_tz;
+    int show, r_show, bars, smooth, car_up, acc_up, amap_turn, alpha, tank_l, lat_flip, nav_box, nav_tz, font_style;
     double trip_base;
 } dash_cfg_t;
 
@@ -1534,6 +1534,8 @@ static void parse_dash_conf(dash_cfg_t *c) {
         else if (strcmp(k, "lat_flip") == 0) c->lat_flip = atoi(v);
         else if (strcmp(k, "nav_box") == 0) c->nav_box = atoi(v);
         else if (strcmp(k, "nav_side") == 0) snprintf(c->nav_side, sizeof(c->nav_side), "%s", (v[0] == 'l' || v[0] == 'L' || v[0] == '0') ? "left" : "right");
+        else if (strcmp(k, "font_style") == 0)
+            c->font_style = v[0] >= '0' && v[0] <= '3' && !v[1] ? v[0] - '0' : 0;
         else if (strcmp(k, "nav_tz") == 0) c->nav_tz = atoi(v);
         else if (strcmp(k, "trip_base") == 0) c->trip_base = strtod(v, NULL);
     }
@@ -1616,11 +1618,16 @@ static int save_dash_conf(const char *body) {
         if (trip_base != trip_base || trip_base < 0.0 || trip_base > 9999999.0) trip_base = 0.0;
     }
 
-    const char *keys[17] = {
+    /* Older clients omit the style. Leave existing lines untouched in that case. */
+    int has_font = form_get(body, "font_style", bufv, sizeof(bufv));
+    if (has_font && (bufv[0] < '0' || bufv[0] > '3' || bufv[1])) return -2;
+    const char *keys[] = {
         "items", "show", "r_items", "r_show", "bars", "smooth", "accent", "car_up", "acc_up",
-        "amap_turn", "alpha", "tank_l", "lat_flip", "trip_base", "nav_box", "nav_side", "nav_tz"
+        "amap_turn", "alpha", "tank_l", "lat_flip", "trip_base", "nav_box", "nav_side", "nav_tz", "font_style"
     };
-    char vals[17][280];
+    enum { DASH_KEYS = sizeof keys / sizeof keys[0] };
+    int key_count = has_font ? DASH_KEYS : DASH_KEYS - 1;
+    char vals[DASH_KEYS][280];
     snprintf(vals[0], sizeof(vals[0]), "%s", items);
     snprintf(vals[1], sizeof(vals[1]), "%d", show);
     snprintf(vals[2], sizeof(vals[2]), "%s", r_items);
@@ -1638,7 +1645,8 @@ static int save_dash_conf(const char *body) {
     snprintf(vals[14], sizeof(vals[14]), "%d", nav_box);
     snprintf(vals[15], sizeof(vals[15]), "%s", nav_side);
     snprintf(vals[16], sizeof(vals[16]), "%d", nav_tz);
-    int seen[17];
+    if (has_font) snprintf(vals[17], sizeof(vals[17]), "%c", bufv[0]);
+    int seen[DASH_KEYS];
     memset(seen, 0, sizeof(seen));
 
     char *out = malloc(65536);
@@ -1657,7 +1665,7 @@ static int save_dash_conf(const char *body) {
                 if (eq) {
                     size_t kl = (size_t)(eq - p);
                     while (kl > 0 && (p[kl - 1] == ' ' || p[kl - 1] == '\t')) kl--;
-                    for (int i = 0; i < 17; i++) {
+                    for (int i = 0; i < key_count; i++) {
                         if (strlen(keys[i]) == kl && memcmp(p, keys[i], kl) == 0) {
                             matched = i;
                             break;
@@ -1680,7 +1688,7 @@ static int save_dash_conf(const char *body) {
         }
         fclose(fp);
     }
-    for (int i = 0; i < 17 && ol + 320 < 65536; i++) {
+    for (int i = 0; i < key_count && ol + 320 < 65536; i++) {
         if (!seen[i]) advance_snprintf(&ol, 65536, snprintf(out + ol, 65536 - ol, "%s=%s\n", keys[i], vals[i]));
     }
 
@@ -2848,7 +2856,7 @@ static void handle_status(int fd, uint32_t bcm2_ip) {
         "\"v23\":{\"fallback_v22\":%d,\"has_live\":%d,\"has_saved\":%d,\"offroad_preview\":%d,\"offroad_shown\":%d},"
         "\"dash\":{\"items\":\"%s\",\"show\":%d,\"r_items\":\"%s\",\"r_show\":%d,\"bars\":%d,\"smooth\":%d,\"accent\":\"%s\","
         "\"car_up\":%d,\"acc_up\":%d,\"amap_turn\":%d,\"alpha\":%d,\"tank_l\":%d,\"lat_flip\":%d,\"trip_base\":%.1f,"
-        "\"nav_box\":%d,\"nav_side\":\"%s\",\"nav_tz\":%d},"
+        "\"nav_box\":%d,\"nav_side\":\"%s\",\"nav_tz\":%d,\"font_style\":%d},"
         "\"cl\":{\"wide_on\":%d,\"wide\":%d,\"view\":%d},"
         "\"toggles\":{\"disable\":%d,\"siri_short\":%d,\"v23_mode\":%d,\"v23_idle\":%d,\"dash_overlay\":%d,\"dash_overlay_native\":%d,\"offroad_auto\":%d,\"keys_zoom\":%d,\"hide_offroad\":%d,\"v23_rate10\":%d,\"v23_fps20\":%d,\"auto_ss_off\":%d,\"turn_360_on\":%d,\"radar_360_on\":%d,\"no_online_main_user\":%d,\"carlife_mirror\":%d,\"safe_mode\":%d},\"drive_logs\":[",
         esc_ov, has_ota_backup_files(), ota_pending(get_app_root()), telemetry_expected(),
@@ -2877,7 +2885,7 @@ static void handle_status(int fd, uint32_t bcm2_ip) {
         file_exists("/tmp/v23_offroad_shown"),
         esc1, dc.show, esc2, dc.r_show, dc.bars, dc.smooth, dc.accent,
         dc.car_up, dc.acc_up, dc.amap_turn, dc.alpha, dc.tank_l, dc.lat_flip, dc.trip_base,
-        dc.nav_box, dc.nav_side, dc.nav_tz,
+        dc.nav_box, dc.nav_side, dc.nav_tz, dc.font_style,
         wide_on, wide, view,
         dir_file_exists(cl_dir, "disable"),
         dir_file_exists(cl_dir, "siri_short"),

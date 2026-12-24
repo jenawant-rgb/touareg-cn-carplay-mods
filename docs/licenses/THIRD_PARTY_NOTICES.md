@@ -14,8 +14,8 @@ All independent original components in `a78c7/touareg-cn-carplay-mods` (`src/hud
 - Components: `USB/未选模块/VW_HUD_1_RouteGuidance/Update/dio_cluster.so` (v0034), the entire adapted `src/cl_render/` codebase derived from `cluster.c` and its compiled binary `cl_render` (distributed as a whole under **CC BY-NC-SA 4.0** without imposing `LICENSE.ADDITIONAL-TERMS.md`; its embedded third-party files `dash_font.h`, `stb_truetype.h`, `stb_image.h`, and `quickjs/` retain their respective original licenses below), and `aafix.jar` / `fix_partition_1008` inside the optional `AndroidAuto` module.
 - License text: [`CC-BY-NC-SA-4.0.md`](CC-BY-NC-SA-4.0.md).
 
-## 3. Noto Sans CJK SC (SIL OFL 1.1)
-- Pre-rendered bitmap glyph tables (`src/cl_render/dash_font.h`) generated from Noto Sans CJK SC.
+## 3. Noto Sans SC, Barlow Semi Condensed, Barlow Condensed and Inter (SIL OFL 1.1)
+- Pre-rendered bitmap glyph tables (`src/cl_render/dash_font.h`) generated from the embedded preview font subsets.
 - License text: [`NotoSansCJK_OFL.md`](NotoSansCJK_OFL.md).
 
 ## 4. `stb_truetype.h` & `stb_image.h` (Public Domain / MIT)
