@@ -517,11 +517,9 @@ def test_probe_snapshot_driving_gps_is_kept_but_not_selected_as_parking(client):
     now = int(time.time())
     snap = sample(now)["snapshot"]
     snap["position"] = {"lat": 31.2304, "lon": 121.4737}
-    assert (
-        client.post("/api/probe/snapshot", json={"snapshot": snap}, headers=AUTH)
-        .status_code
-        == 200
-    )
+    first = client.post("/api/probe/snapshot", json={"snapshot": snap}, headers=AUTH)
+    assert first.status_code == 200
+    first_now = first.json()["now"]
     client.post("/api/session", json={"key": OWNER})
     view = client.get("/api/dashboard").json()
     assert view["parking"]["data"]["position"] == {
@@ -535,19 +533,18 @@ def test_probe_snapshot_driving_gps_is_kept_but_not_selected_as_parking(client):
     moving = sample(now + 1)["snapshot"]
     moving.update(parked=False, speedKmh=30)
     moving["position"] = {"lat": 31.2, "lon": 121.4}
-    assert (
-        client.post("/api/probe/snapshot", json={"snapshot": moving}, headers=AUTH)
-        .status_code
-        == 200
-    )
+    second = client.post("/api/probe/snapshot", json={"snapshot": moving}, headers=AUTH)
+    assert second.status_code == 200
+    second_now = second.json()["now"]
+    assert second_now > first_now
     view = client.get("/api/dashboard").json()
-    assert view["history"][0]["captured"] == now + 1
+    assert view["history"][0]["captured"] == second_now
     assert view["history"][0]["data"]["position"] == {
         "lat": 31.2,
         "lon": 121.4,
         "label": "",
     }
-    assert view["parking"]["captured"] == now
+    assert view["parking"]["captured"] == first_now
 
 
 def test_dashboard_amap_config_requires_login(tmp_path):
@@ -763,8 +760,13 @@ def test_trip_details_include_speed_fuel_and_samples(client):
     assert t["avgL100"] is None  # too short for a reliable L/100km estimate
     assert t["outsideMinC"] == 11 and t["outsideMaxC"] == 12
     assert t["maxGapSec"] == 30
+    assert t["idleSec"] == 30 and t["idlePct"] == 50.0
+    assert t["accelEvents"] == 0 and t["decelEvents"] == 1
     detail = c.get(f"/api/trip/{t['start']}").json()
     assert detail["start"] == t["start"]
+    assert detail["startPosition"]["lat"] == 37.0
+    assert detail["position"]["lat"] == 37.03
+    assert detail["track"][0]["lat"] == 37.0
     assert len(detail["track"]) == 4
 
 
@@ -917,3 +919,68 @@ def test_maintenance_reminder_defaults_and_due_state(client):
     assert client.post("/api/maintenance", json={"lastOdoKm": 11000, "intervalKm": 1000}).is_success
     data = client.get("/api/dashboard").json()["maintenance"]
     assert data["remainingKm"] == -345 and data["due"] is True
+
+
+def test_parking_history_uses_persisted_trip_endpoints(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    posts = [
+        sample(now - 100, parked=True, odoKm=100, position={"lat": 37.0, "lon": 121.0}),
+        sample(now - 70, parked=False, speedKmh=20, odoKm=101, position={"lat": 37.01, "lon": 121.01}),
+        sample(now - 40, parked=True, speedKmh=0, odoKm=102, position={"lat": 37.02, "lon": 121.02}),
+    ]
+    for p in posts:
+        assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
+    history = client.get("/api/dashboard").json()["parkingHistory"]
+    assert history[0]["lat"] == 37.02
+    # Same location again is deduped, not repeated in the list.
+    assert client.post(
+        "/api/snapshots",
+        json=sample(now - 30, parked=True, odoKm=102, position={"lat": 37.02, "lon": 121.02}),
+        headers=AUTH,
+    ).is_success
+    again = client.get("/api/dashboard").json()["parkingHistory"]
+    assert sum(1 for h in again if abs(h["lat"] - 37.02) < 1e-6) == 1
+    # A second completed trip adds its distinct destination with its own end time.
+    for p in [
+        sample(now - 25, parked=False, speedKmh=20, odoKm=103, position={"lat": 37.03, "lon": 121.03}),
+        sample(now - 20, parked=True, speedKmh=0, odoKm=104, position={"lat": 37.04, "lon": 121.04}),
+    ]:
+        assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
+    more = client.get("/api/dashboard").json()["parkingHistory"]
+    assert more[0]["lat"] == 37.04 and more[0]["time"] == now - 20
+    assert any(abs(h["lat"] - 37.02) < 1e-6 for h in more)
+
+
+def test_week_summary_mileage_fuel_and_estimated_range(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    posts = [
+        sample(now - 180, parked=True, speedKmh=0, odoKm=1000, fuelPct=60, rangeKm=500),
+        sample(now - 150, parked=False, speedKmh=50, odoKm=1050, fuelPct=55, rangeKm=450),
+        sample(now - 120, parked=False, speedKmh=50, odoKm=1100, fuelPct=50, rangeKm=400),
+        sample(now - 90, parked=True, speedKmh=0, odoKm=1100, fuelPct=50, rangeKm=400),
+    ]
+    for p in posts:
+        assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
+    week = client.get("/api/dashboard").json()["analytics"]["week"]
+    assert week["km"] == 50.0
+    assert week["fuelStartPct"] == 60.0 and week["fuelEndPct"] == 50.0
+    assert week["fuelUsedL"] == 9.0
+    assert week["avgL100"] == 18.0
+    assert week["estimatedRangeKm"] == 250
+
+
+def test_low_fuel_and_tire_crossing_alerts(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    good = sample(now - 60, parked=True, fuelPct=30, tires={"fl": 2.4, "fr": 2.4, "rl": 2.4, "rr": 2.4})
+    low = sample(now - 30, parked=True, fuelPct=15, tires={"fl": 1.9, "fr": 2.4, "rl": 2.4, "rr": 2.4})
+    assert client.post("/api/snapshots", json=good, headers=AUTH).is_success
+    assert client.get("/api/dashboard").json()["alerts"] == []
+    assert client.post("/api/snapshots", json=low, headers=AUTH).is_success
+    alerts = client.get("/api/dashboard").json()["alerts"]
+    messages = {a["message"] for a in alerts if a.get("message")}
+    assert any("油量偏低" in m for m in messages)
+    assert any("左前胎压偏低" in m for m in messages)
+    assert all(a["time"] == now - 30 for a in alerts)

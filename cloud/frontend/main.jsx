@@ -349,6 +349,115 @@ function Parking({ row, amap }) {
     </>
   );
 }
+function ParkingHistory({ items = [], amap }) {
+  const [expanded, setExpanded] = useState(false);
+  const [addresses, setAddresses] = useState({});
+  const [selected, setSelected] = useState(null);
+  const [mapError, setMapError] = useState("");
+  const dialog = useRef(null);
+  const mapDiv = useRef(null);
+  const mapObj = useRef(null);
+  const locationKey = items.map((x) => x.lat + "," + x.lon).join("|");
+
+  useEffect(() => {
+    if (!expanded || !items.length || !amap || !amap.key) return;
+    let cancelled = false;
+    loadAmap(amap)
+      .then((AMap) => {
+        const geocoder = new AMap.Geocoder({ extensions: "base" });
+        items.forEach((item) => {
+          const key = item.lat + "," + item.lon;
+          geocoder.getAddress([item.lon, item.lat], (status, result) => {
+            if (cancelled) return;
+            const text = status === "complete" && result?.regeocode?.formattedAddress;
+            setAddresses((a) => ({ ...a, [key]: text || "地址暂不可用" }));
+          });
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAddresses((a) => {
+            const next = { ...a };
+            for (const item of items) next[item.lat + "," + item.lon] = "地址暂不可用";
+            return next;
+          });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [expanded, locationKey, amap && amap.key]);
+
+  useEffect(() => {
+    if (!selected) return;
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    let cancelled = false;
+    if (!amap || !amap.key) {
+      setMapError("高德地图未配置");
+      return;
+    }
+    setMapError("");
+    loadAmap(amap)
+      .then((AMap) => {
+        if (cancelled || !mapDiv.current) return;
+        if (mapObj.current) mapObj.current.destroy();
+        const map = new AMap.Map(mapDiv.current, {
+          zoom: 17,
+          center: [selected.lon, selected.lat],
+          viewMode: "2D",
+        });
+        map.add(new AMap.Marker({ position: [selected.lon, selected.lat], title: "停车位置" }));
+        mapObj.current = map;
+      })
+      .catch(() => { if (!cancelled) setMapError("高德地图加载失败"); });
+    return () => {
+      cancelled = true;
+      if (mapObj.current) { mapObj.current.destroy(); mapObj.current = null; }
+    };
+  }, [selected, amap && amap.key]);
+
+  if (!items.length) return null;
+  return (
+    <div className="parking-history">
+      <button type="button" className="record parking-history-toggle" onClick={() => setExpanded((v) => !v)}>
+        <span className="symbol"><History /></span>
+        <div>
+          <strong>最近停车地点</strong>
+          <small>{expanded ? "收起列表" : "查看 " + items.length + " 个已记录的停车位置"}</small>
+        </div>
+        <ChevronRight size={18} className={expanded ? "turn-up" : ""} />
+      </button>
+      {expanded && (
+        <div className="parking-history-list">
+          {items.map((item) => {
+            const key = item.lat + "," + item.lon;
+            return (
+              <button type="button" className="record" key={key} onClick={() => setSelected(item)}>
+                <span className="symbol"><MapPin /></span>
+                <div>
+                  <strong>{addresses[key] || "正在获取地址…"}</strong>
+                  <small>{date(item.time)} · 点击查看地图</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <dialog
+        ref={dialog}
+        className="mapdialog"
+        onClose={() => setSelected(null)}
+      >
+        <button className="close" type="button" aria-label="关闭停车地图" onClick={() => dialog.current?.close()}>
+          <X />
+        </button>
+        <h3><MapPin />{selected ? "停车位置 · " + date(selected.time) : "停车位置"}</h3>
+        <div ref={mapDiv} className="amapbox" />
+        {mapError && <p className="notice" role="alert">{mapError}</p>}
+        <small>{selected ? addresses[selected.lat + "," + selected.lon] || "地址暂不可用" : ""} · 高德地图</small>
+      </dialog>
+    </div>
+  );
+}
 const actions = { closeWindows: "关闭车窗", lock: "锁车" };
 
 function Controls({ controls, row, recent, reload }) {
@@ -425,7 +534,7 @@ function Sources({ row }) {
   );
 }
 
-function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance }) {
+function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory }) {
   const d = row?.data ?? EMPTY,
     captured = row?.captured ?? null,
     delta = captured == null ? null : now - captured,
@@ -508,6 +617,7 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
         <Parking row={parking} amap={amap} />
+        <ParkingHistory items={parkingHistory} amap={amap} />
         <Telemetry d={d} />
       </div>
     </>
@@ -519,7 +629,7 @@ function Records({ items, open, mode }) {
       ? "历史快照"
       : mode === "trips"
         ? "行程记录"
-        : "离车提醒";
+        : "用车提醒";
   return (
     <section>
       <h2>{title}</h2>
@@ -559,7 +669,9 @@ function Records({ items, open, mode }) {
             </span>
             <div>
               <strong>
-                {r.fields.map((k) => sensors[k][0]).join("、")}未关
+                {r.fields && r.fields.length
+                  ? r.fields.map((k) => sensors[k][0]).join("、") + "未关"
+                  : r.message || "车辆异常"}
               </strong>
               <small>{date(r.time)} · 历史记录</small>
             </div>
@@ -686,6 +798,13 @@ function TripDetail({ trip, amap }) {
         <div><small>平均速度</small><b>{num(trip.avgSpeedKmh, " km/h")}</b></div>
         <div><small>最高采样车速</small><b>{num(trip.maxSpeedKmh, " km/h")}</b></div>
       </div>
+      <h3>驾驶画像</h3>
+      <p>怠速占比 <b>{trip.idlePct == null ? "—" : trip.idlePct + "%"}{trip.idleSec != null ? " · 约 " + Math.round(trip.idleSec / 60) + " 分钟" : ""}</b></p>
+      <p>明显加速 <b>{trip.accelEvents == null ? "—" : trip.accelEvents + " 次"}</b></p>
+      <p>明显减速 <b>{trip.decelEvents == null ? "—" : trip.decelEvents + " 次"}</b></p>
+      <p>冷车机油温度 <b>{trip.oilStartC == null ? "—" : trip.oilStartC + " °C"}</b></p>
+      <p>机油达到 70°C <b>{trip.oilWarmupSec == null ? "本次未达到 / 数据不足" : trip.oilWarmupSec === 0 ? "出发时已 ≥70°C" : "约 " + Math.round(trip.oilWarmupSec / 60) + " 分钟"}</b></p>
+      <small>画像来自约 5 秒的采样快照：怠速为相邻采样中车速 &lt;1 km/h 的时间占比；明显加减速按相邻采样速度变化 ≥15 km/h 计数。</small>
       <h3>起终点</h3>
       <p className="trip-address"><b>起点</b>{startText}</p>
       <p className="trip-address"><b>终点</b>{endText}</p>
@@ -1079,7 +1198,7 @@ function Bars({ items, unit }) {
   );
 }
 
-function FuelAnalytics({ data, trips }) {
+function FuelAnalytics({ data, trips, analytics }) {
   if (!data) return (
     <section><h2>用车分析</h2><div className="empty">正在分析…</div></section>
   );
@@ -1096,10 +1215,67 @@ function FuelAnalytics({ data, trips }) {
   }
   const fills = events.map((e) => ({ label: shortDate(e.at), value: e.liters_est }));
   const consumption = events.map((e) => e.avgL100);
+  const week = analytics?.week;
+  const recentDays = (analytics?.days || []).slice(-7).map((d) => ({
+    label: d.day.slice(5), value: d.km,
+  }));
+  const tire = analytics?.tire;
+  const tireDays = tire?.days || [];
+  const tireCols = [["fl", "左前"], ["fr", "右前"], ["rl", "左后"], ["rr", "右后"]];
   return (
     <section className="analysis">
       <h2>用车分析</h2>
-      <small>根据车机上报的油量百分比、续航和里程估算；30 秒采样、油量 1% 分辨率，趋势仅供参考。</small>
+      <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒、停车约 30 秒采样，油量 1% 分辨率，趋势仅供参考。</small>
+      <h3>本周 <small>周一至现在 · 按当前累计数据</small></h3>
+      <div className="kpi-grid">
+        <div><small>本周里程</small><b>{(week?.km ?? 0).toFixed(1)}<em>km</em></b></div>
+        <div><small>本周平均油耗</small><b>{week?.avgL100 == null ? "—" : week.avgL100.toFixed(1)}<em>L/100km</em></b></div>
+        <div><small>按本周油耗估算续航</small><b>{week?.estimatedRangeKm == null ? "—" : week.estimatedRangeKm}<em>km</em></b></div>
+        <div><small>本周行程</small><b>{week?.tripCount ?? 0}<em>次</em></b></div>
+      </div>
+      <h3>近 7 个有记录日期的里程 <small>km</small></h3>
+      <Bars items={recentDays} unit="km" />
+      <h3>胎压趋势 <small>停车时日均值 · bar</small></h3>
+      {tireDays.length === 0 ? (
+        <div className="chart-empty">每次停车后会记录四轮胎压；积累多日数据后即可查看趋势和慢漏气提示。</div>
+      ) : (
+        <>
+          <div className="tire-grid">
+            {tireCols.map(([key, label]) => {
+              const reading = tire?.wheels?.[key] || {};
+              return (
+                <div key={key}>
+                  <small>{label}</small>
+                  <b>{reading.latest == null ? "—" : reading.latest.toFixed(2)}<em>bar</em></b>
+                  <small>较首次 {reading.delta == null ? "—" : (reading.delta > 0 ? "+" : "") + reading.delta.toFixed(2)}</small>
+                </div>
+              );
+            })}
+          </div>
+          {(tire?.suspects || []).length > 0 ? (
+            <p className="notice" role="status">
+              <TriangleAlert size={18} />
+              {(tire.suspects || []).map((k) => (tireCols.find((c) => c[0] === k) || [null, k])[1]).join("、")}轮压多日下降较多，建议检查；这只是趋势提示，不是诊断结论。
+            </p>
+          ) : (
+            <small>暂未发现单轮相对其他轮明显的多日下降；至少 3 天停车数据后才做慢漏气提示。</small>
+          )}
+          <div className="tire-trend">
+            <div className="tire-trend-row tire-trend-head">
+              <span>日期</span>{tireCols.map(([key, label]) => <span key={key}>{label}</span>)}<span>车外</span>
+            </div>
+            {tireDays.slice().reverse().slice(0, 7).map((d) => (
+              <div className="tire-trend-row" key={d.day}>
+                <span>{d.day.slice(5)}</span>
+                {tireCols.map(([key]) => <span key={key}>{d[key] == null ? "—" : d[key].toFixed(2)}</span>)}
+                <span>{d.outsideTempC == null ? "—" : d.outsideTempC + "°C"}</span>
+              </div>
+            ))}
+          </div>
+          <small>胎压取停车快照的日均值并参考车外温度；当前实车未提供有效轮胎温度，不能单独据此诊断慢漏气。</small>
+        </>
+      )}
+      <h3>加油统计</h3>
       <div className="kpi-grid">
         <div><small>检测到加油</small><b>{summary.fills ?? 0}<em>次</em></b></div>
         <div><small>累计加油</small><b>{(summary.totalLiters ?? 0).toFixed(1)}<em>L</em></b></div>
@@ -1451,10 +1627,11 @@ function App() {
                 reload={reload}
                 amap={state.amap}
                 maintenance={state.maintenance}
+                parkingHistory={state.parkingHistory}
               />
             </div>}
           {tab === 1 && <Records items={state.trips} mode="trips" open={show} />}
-          {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} />}
+          {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} analytics={state.analytics} />}
           {tab === 3 && (
             <section>
               <h2>云·途锐设置</h2>

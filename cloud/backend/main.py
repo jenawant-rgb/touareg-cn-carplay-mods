@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import time
+from datetime import date
 from threading import Lock
 from typing import Literal
 from contextlib import asynccontextmanager
@@ -159,6 +160,17 @@ daily_stats = Table(
     Column("battery_min", Float),
     Column("battery_max", Float),
     Column("samples", Integer, nullable=False),
+    Column("updated_at", BigInteger, nullable=False),
+)
+
+
+daily_fuel = Table(
+    "daily_fuel",
+    DB,
+    Column("day", String(10), primary_key=True),
+    Column("first_pct", Float, nullable=False),
+    Column("first_at", BigInteger, nullable=False),
+    Column("last_pct", Float, nullable=False),
     Column("updated_at", BigInteger, nullable=False),
 )
 
@@ -371,7 +383,40 @@ def trip_metrics(segment, tank_capacity=TANK_CAPACITY_L):
         if (x.get("speedKmh") or 0) > 0
         and any(x.get(k) is True for k in ("doorsOpen", "windowsOpen", "roofOpen", "trunkOpen"))
     )
+    idle_sec = 0
+    accel_events = 0
+    decel_events = 0
+    for a, b in zip(segment, segment[1:]):
+        dt = b["captured"] - a["captured"]
+        if dt <= 0 or dt > 300:
+            continue
+        v1 = _number(a["data"].get("speedKmh"))
+        v2 = _number(b["data"].get("speedKmh"))
+        if v2 is not None and v2 < 1:
+            idle_sec += dt
+        if v1 is not None and v2 is not None and dt <= 60:
+            if v2 - v1 >= 15:
+                accel_events += 1
+            elif v2 - v1 <= -15:
+                decel_events += 1
+    oil_start = oil[0] if oil else None
+    oil_warmup_sec = None
+    if oil_start is not None:
+        if oil_start >= 70:
+            oil_warmup_sec = 0
+        else:
+            for row in segment:
+                value = _number(row["data"].get("oilTempC"))
+                if value is not None and value >= 70:
+                    oil_warmup_sec = row["captured"] - first["captured"]
+                    break
     return dict(
+        idleSec=(idle_sec if seconds > 0 else None),
+        idlePct=(round(idle_sec / seconds * 100, 1) if seconds > 0 else None),
+        accelEvents=accel_events,
+        decelEvents=decel_events,
+        oilStartC=oil_start,
+        oilWarmupSec=oil_warmup_sec,
         durationSec=seconds,
         avgSpeedKmh=(round(km / (seconds / 3600), 1) if seconds > 0 and km > 0 else None),
         maxSpeedKmh=(round(max(speeds), 1) if speeds else None),
@@ -426,15 +471,19 @@ def trip_track(segment, start_position):
 def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False):
     """Estimate trips only from contiguous movement with an observed parking event."""
     ordered = list(reversed(rows))
-    result, start_index, prev_t = [], None, None
+    result, start_index, start_position, prev_t = [], None, None, None
     last_position = None
     for index, row in enumerate(ordered):
         t, data = row["captured"], row["data"]
         if prev_t is not None and t - prev_t > 300:
             start_index = None
+            start_position = None
         prev_t = t
         if (data["speedKmh"] or 0) > 0 and start_index is None:
             start_index = index
+            # The last parked fix before departure is the true start of the trip.
+            # Capture it now: last_position will otherwise advance while driving.
+            start_position = dict(last_position) if last_position else None
         if data["parked"] is True and start_index is not None:
             a, b = ordered[start_index]["data"]["odoKm"], data["odoKm"]
             if t > ordered[start_index]["captured"] and a is not None and b is not None and b > a:
@@ -444,13 +493,14 @@ def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False):
                     end=t,
                     km=round(b - a, 1),
                     position=data.get("position"),
-                    startPosition=(dict(last_position) if last_position else None),
+                    startPosition=start_position,
                 )
                 item.update(trip_metrics(segment, tank_capacity))
                 if with_track:
                     item["track"] = trip_track(segment, item.get("startPosition"))
                 result.append(item)
             start_index = None
+            start_position = None
         if data.get("position"):
             last_position = data["position"]
     return result[::-1]
@@ -1195,6 +1245,31 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             samples=int(stats.get("samples") or 0) + 1,
             updated_at=int(captured),
         )
+        fuel = _number(data.get("fuelPct"))
+        if fuel is not None:
+            previous_fuel = (
+                conn.execute(
+                    select(daily_fuel).where(daily_fuel.c.day == day)
+                )
+                .mappings()
+                .first()
+            )
+            if previous_fuel is None:
+                conn.execute(
+                    daily_fuel.insert().values(
+                        day=day,
+                        first_pct=fuel,
+                        first_at=int(captured),
+                        last_pct=fuel,
+                        updated_at=int(captured),
+                    )
+                )
+            else:
+                conn.execute(
+                    daily_fuel.update()
+                    .where(daily_fuel.c.day == day)
+                    .values(last_pct=fuel, updated_at=int(captured))
+                )
         if current is None:
             conn.execute(daily_stats.insert().values(**stats))
         else:
@@ -1211,21 +1286,37 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         now = int(time.time())
         try:
             with engine.begin() as conn:
-                existing = set(
-                    conn.execute(select(trip_records.c.start)).scalars().all()
-                )
+                existing = {
+                    row[0]: row[1]
+                    for row in conn.execute(
+                        select(trip_records.c.start, trip_records.c.payload)
+                    ).all()
+                }
                 for trip in items:
-                    if trip["start"] in existing:
+                    old = existing.get(trip["start"])
+                    if old == trip:
                         continue
-                    conn.execute(
-                        trip_records.insert().values(
-                            start=trip["start"],
-                            end=trip["end"],
-                            km=trip["km"],
-                            payload=trip,
-                            recorded=now,
+                    if old is None:
+                        conn.execute(
+                            trip_records.insert().values(
+                                start=trip["start"],
+                                end=trip["end"],
+                                km=trip["km"],
+                                payload=trip,
+                                recorded=now,
+                            )
                         )
-                    )
+                    else:
+                        conn.execute(
+                            trip_records.update()
+                            .where(trip_records.c.start == trip["start"])
+                            .values(
+                                end=trip["end"],
+                                km=trip["km"],
+                                payload=trip,
+                                recorded=now,
+                            )
+                        )
         except IntegrityError:
             pass
 
@@ -1247,6 +1338,12 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                     trip_records.c.start, trip_records.c.end, trip_records.c.km
                 ).where(trip_records.c.start >= now - days * DAY)
             ).all()
+            stored_fuel = {
+                row["day"]: row
+                for row in conn.execute(
+                    select(daily_fuel).where(daily_fuel.c.day >= cutoff)
+                ).mappings()
+            }
         out = {}
         for row in stored:
             day = row["day"]
@@ -1270,6 +1367,9 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                     if row["outside_count"]
                     else None
                 ),
+                fuelStartPct=(stored_fuel.get(day) or {}).get("first_pct"),
+                fuelEndPct=(stored_fuel.get(day) or {}).get("last_pct"),
+                fuelFirstAt=(stored_fuel.get(day) or {}).get("first_at"),
                 battery=dict(
                     avgV=(
                         round(row["battery_sum"] / row["battery_count"], 2)
@@ -1295,6 +1395,9 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                     tire={k: None for k in TIRE_KEYS},
                     tireSamples=0,
                     outsideTempC=None,
+                    fuelStartPct=None,
+                    fuelEndPct=None,
+                    fuelFirstAt=None,
                     battery=dict(avgV=None, minV=None, maxV=None, count=0),
                 ),
             )
@@ -1302,6 +1405,124 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             item["driveSec"] += max(0, int(end - start))
             item["tripCount"] += 1
         return [out[k] for k in sorted(out)]
+
+    def tire_summary(daily):
+        series = [d for d in daily if d.get("tireSamples", 0) > 0]
+        ords = {}
+        for d in series:
+            try:
+                ords[d["day"]] = date.fromisoformat(d["day"]).toordinal()
+            except ValueError:
+                pass
+        wheels = {}
+        for key in TIRE_KEYS:
+            points = [
+                (ords[d["day"]], d["tire"][key])
+                for d in series
+                if d["day"] in ords and d["tire"].get(key) is not None
+            ]
+            delta = per7 = None
+            if len(points) >= 2:
+                delta = round(points[-1][1] - points[0][1], 2)
+                span = points[-1][0] - points[0][0]
+                if span > 0:
+                    per7 = round(delta * 7.0 / span, 2)
+            wheels[key] = dict(
+                latest=(points[-1][1] if points else None),
+                delta=delta,
+                per7=per7,
+                days=len(points),
+            )
+        suspects = []
+        if len(series) >= 3:
+            for key in TIRE_KEYS:
+                reading = wheels[key]
+                if (
+                    reading["delta"] is not None
+                    and reading["delta"] <= -0.15
+                    and all(
+                        other == key
+                        or (
+                            wheels[other]["delta"] is not None
+                            and wheels[other]["delta"] >= -0.05
+                        )
+                        for other in TIRE_KEYS
+                    )
+                ):
+                    suspects.append(key)
+        return dict(
+            days=[
+                dict(
+                    day=d["day"],
+                    outsideTempC=d.get("outsideTempC"),
+                    **{k: d["tire"].get(k) for k in TIRE_KEYS},
+                )
+                for d in series[-14:]
+            ],
+            wheels=wheels,
+            suspects=suspects,
+            daysWithData=len(series),
+        )
+
+
+    def week_summary(daily, now):
+        clock = time.gmtime(now + LOCAL_TZ_OFFSET)
+        today_start = now - (clock.tm_hour * 3600 + clock.tm_min * 60 + clock.tm_sec)
+        start_epoch = today_start - clock.tm_wday * DAY
+        start_day = local_day(start_epoch)
+        days = [d for d in daily if d["day"] >= start_day]
+        with engine.connect() as conn:
+            adds = conn.execute(
+                select(fuel_events.c.at, fuel_events.c.before_pct, fuel_events.c.after_pct)
+                .where(fuel_events.c.at >= start_epoch)
+            ).mappings().all()
+        first = next((d for d in days if d.get("fuelStartPct") is not None), None)
+        last = next((d for d in reversed(days) if d.get("fuelEndPct") is not None), None)
+        km = round(sum(d["km"] for d in days), 1)
+        drive_sec = int(sum(d["driveSec"] for d in days))
+        tracking_start = (first or {}).get("fuelFirstAt")
+        added = round(
+            sum(
+                e["after_pct"] - e["before_pct"]
+                for e in adds
+                if tracking_start is not None and e["at"] >= tracking_start
+            ),
+            1,
+        )
+        used_pct = None
+        liters = None
+        avg_l100 = None
+        estimated_range = None
+        if first is not None and last is not None:
+            used_pct = round(first["fuelStartPct"] - last["fuelEndPct"] + added, 1)
+            tank = tank_capacity()
+            if used_pct > 0:
+                liters = round(used_pct / 100 * tank, 1)
+                if km >= 5:
+                    candidate = round(liters / km * 100, 1)
+                    if 1 <= candidate <= 50:
+                        avg_l100 = candidate
+            if (
+                avg_l100
+                and last.get("fuelEndPct") is not None
+                and last["fuelEndPct"] > 0
+            ):
+                estimated_range = round(last["fuelEndPct"] * tank / avg_l100)
+        return dict(
+            startDay=start_day,
+            days=len(days),
+            km=km,
+            driveSec=drive_sec,
+            tripCount=sum(d["tripCount"] for d in days),
+            fuelStartPct=(first or {}).get("fuelStartPct"),
+            fuelEndPct=(last or {}).get("fuelEndPct"),
+            fuelDataFrom=(first or {}).get("day"),
+            fuelAddedPct=added,
+            fuelUsedL=liters,
+            avgL100=avg_l100,
+            estimatedRangeKm=estimated_range,
+        )
+
 
     def recent_rows(now=None):
         now = now or int(time.time())
@@ -1366,6 +1587,56 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         )
 
 
+    def parking_history_payload(rows, limit=20):
+        current = next(
+            (
+                row
+                for row in rows
+                if row["data"].get("parked") is True and row["data"].get("position")
+            ),
+            None,
+        )
+        stored_payloads = []
+        with engine.connect() as conn:
+            stored_payloads = (
+                conn.execute(
+                    select(trip_records.c.payload)
+                    .order_by(trip_records.c.end.desc())
+                    .limit(200)
+                )
+                .scalars()
+                .all()
+            )
+        result, seen = [], set()
+        sources = []
+        if current is not None:
+            sources.append(
+                (
+                    current["captured"],
+                    current["data"].get("position"),
+                )
+            )
+        for payload in stored_payloads:
+            end_position = payload.get("position")
+            if end_position:
+                sources.append((payload.get("end"), end_position))
+        sources.sort(key=lambda pair: pair[0] or 0, reverse=True)
+        for when, position in sources:
+            try:
+                lat = float(position["lat"])
+                lon = float(position["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            key = (round(lat, 4), round(lon, 4))
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(dict(time=when, lat=lat, lon=lon))
+            if len(result) >= limit:
+                break
+        return result
+
+
     def dashboard_payload():
         now = int(time.time())
         with engine.connect() as conn:
@@ -1422,6 +1693,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         save_fuel_events(rows)
         alerts = []
         previous = set()
+        last_fuel = None
+        last_tires = {}
         for row in reversed(rows):
             data = row["data"]
             opened = (
@@ -1430,10 +1703,33 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             if opened - previous:
                 alerts.append(dict(time=row["captured"], fields=sorted(opened)))
             previous = opened
+            fuel = _number(data.get("fuelPct"))
+            if fuel is not None:
+                if last_fuel is not None and last_fuel >= 20 > fuel:
+                    alerts.append(
+                        dict(time=row["captured"], fields=[], message=f"油量偏低（{fuel:g}%）")
+                    )
+                last_fuel = fuel
+            for wheel in TIRE_KEYS:
+                value = _number((data.get("tires") or {}).get(wheel))
+                if value is None:
+                    continue
+                old_value = last_tires.get(wheel)
+                if old_value is not None and old_value >= 2.0 > value:
+                    labels = {"fl": "左前", "fr": "右前", "rl": "左后", "rr": "右后"}
+                    alerts.append(
+                        dict(
+                            time=row["captured"],
+                            fields=[],
+                            message=f"{labels[wheel]}胎压偏低（{value:.1f} bar）",
+                        )
+                    )
+                last_tires[wheel] = value
         try:
             alerts_seen = int(float(read_setting("alerts_seen_at", 0) or 0))
         except (TypeError, ValueError):
             alerts_seen = 0
+        daily = daily_summary()
         return dict(
             demo=demo,
             controls=controls,
@@ -1451,8 +1747,13 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 {k: v for k, v in trip.items() if k != "track"}
                 for trip in all_trips[:50]
             ],
-            analytics=dict(days=daily_summary()),
+            analytics=dict(
+                days=daily,
+                week=week_summary(daily, now),
+                tire=tire_summary(daily),
+            ),
             maintenance=maintenance_payload(rows),
+            parkingHistory=parking_history_payload(rows),
             alerts=alerts[::-1][:50],
             alertsSeenAt=alerts_seen,
             parking=next(
