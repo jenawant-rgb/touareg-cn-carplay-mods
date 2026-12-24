@@ -2,10 +2,11 @@
 
 # VW Touareg MH2p Open-Source-Komplettpaket
 
-<p><img align="right" src="img/wechat_reward_card.jpg" alt="WeChat Trinkgeld-QR-Code (freiwillig)" width="126">Für den VW Touareg CR (2019–2023, CN-Modell mit 15" Discover Premium + 12" Digital Cockpit)<br><b>Siri / HomeKit Sprachsteuerung fürs ganze Auto</b> · 15" Vollbild Wireless CarPlay · 12" Offroad- &amp; Vinyl-Cockpit · Einheitliches Webportal · Ein USB-Stick, komplett kostenlos &amp; Open Source.</p>
+<p><img align="right" src="img/wechat_reward_card.jpg" alt="WeChat Trinkgeld-QR-Code (freiwillig)" width="126">Für den VW Touareg CR (2019–2023, CN-Modell mit 15" Discover Premium + 12" Digital Cockpit)<br><b>Cloud Touareg – private Nur-Lese-Fahrzeug-Cloud</b> · <b>Siri / HomeKit Sprachsteuerung fürs ganze Auto</b> · 15" Vollbild Wireless CarPlay · 12" Offroad- &amp; Vinyl-Cockpit · Einheitliches Webportal · Ein USB-Stick, komplett kostenlos &amp; Open Source.</p>
 
 <p>
   <a href="https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest"><b>Neueste Version (v25.4.3)</b></a> ·
+  <a href="#cloud-touareg"><b>Cloud Touareg</b></a> ·
   <a href="#kompatibilität">Kompatibilität</a> ·
   <a href="#installation-in-4-schritten">4 Schritte</a> ·
   <a href="#faq">FAQ &amp; Doku</a> ·
@@ -31,7 +32,27 @@
 
 ---
 
-## [Highlight] Siri / Apple HomeKit Sprachsteuerung (35 Zubehörteile)
+<a id="cloud-touareg"></a>
+
+## Neu in dieser Erweiterung: Cloud Touareg · Private Nur-Lese-Fahrzeug-Cloud (Handy-PWA)
+
+<div align="center">
+  <img src="img/cloud_touareg.png" alt="Cloud Touareg als Handy-PWA: Fahrzeugstatus-Startseite und Nutzungsanalyse (lokale Demodaten)" width="820">
+  <br>
+  <sub>Cloud Touareg als Handy-PWA (lokale Demodaten): links der Fahrzeugstatus, rechts die Nutzungsanalyse. Über „Zum Home-Bildschirm“ wie eine App im Vollbild starten; nur lesender Status, keine Fahrzeugsteuerung.</sub>
+</div>
+
+- **Private Nur-Lese-Status-Cloud · den Touareg vom Handy im Blick**: Die Head Unit lädt den letzten Fahrzeug-Snapshot auf deinen eigenen Cloud-Touareg-Server (kompletter Backend-Code + Docker-Compose-Selbsthosting + PWA enthalten). Im Handybrowser öffnen: WebSocket-Aktualisierung in Echtzeit, Anmeldung per Passwort und Face ID (Passkey). **Nur lesend: keine Fahrzeugsteuerung, kein Eingriff in den Ruhezustand**; kein Upload von VIN, Sprache oder Zugangsdaten. Der Standort stammt ausschließlich vom Werks-GNSS (für Fahrten-Tracks und letzte Parkplätze) – das Handy wird nicht geortet.
+- **Wichtige Werte auf einen Blick**: Reichweite / Tankfüllung / Kilometerstand, vier Reifendrücke, Innen- / Außen- / Öltemperatur, Türen / Fenster / Schiebedach / Heckklappe / Zentralverriegelung, Parkplatz auf AMap samt Verlauf der letzten Parkplätze. Unbekannte Werte bleiben „—“ statt falscher Nullen oder „geschlossen“.
+- **Fahrten & Langzeitdaten**: pro Fahrt Track, Start/Ziel, Durchschnitts-/Höchstgeschwindigkeit, Kraftstoff- und Reichweitenänderung, Temperaturen, Reifendrücke und Fahrprofil (Leerlaufanteil, starke Beschleunigung/Bremsung, Öl-Aufwärmzeit); dazu Wochenstrecke/-verbrauch, Kilometer der letzten 7 aufgezeichneten Tage, Tankstatistik, mehrtägiger Reifendrucktrend mit Hinweis auf langsamen Druckverlust, Serviceintervall-Erinnerung, ein 12V-Spannungs-Testfeld sowie In-App-Hinweise bei wenig Kraftstoff, niedrigem Reifendruck oder offenen Fenstern.
+- **Zwei Erfassungsmodi, automatisch vom Konfigurator gewählt**: Nur Cloud Touareg → die integrierte leichte Nur-Lese-Erfassung (`CloudSense`) wird automatisch aktiviert (ohne HUD / Cockpit / CarPlay; Leichtmodus im Fahrzeug verifiziert); zusätzlich Cockpit-Karte / HUD → die vorhandenen 52 Telemetriewerte werden ohne doppelte Abonnements wiederverwendet. Die Ausschließlichkeit prüft der Konfigurator – keine manuellen Änderungen nötig.
+- **Jetzt ausprobieren**: Nach [`cloud/README.md`](../cloud/README.md) lokal ohne Fahrzeug mit `DEMO=1` und Simulationsdaten starten oder per Docker Compose selbst hosten; Design, Feldvertrag und Fahrzeug-Nachweise in [`docs/10`](10-云·途锐.md). Die „simulierte Fahrzeugsteuerung“ gibt es nur im Demo-Modus – im Echtbetrieb keine Fahrzeugsteuerung.
+
+> **Versionshinweis**: Cloud Touareg ist das neue Modul dieser Erweiterung und steht derzeit im Quellcode dieses Repositories sowie im USB-Konfigurator bereit; das bestehende v25.4.3-Release-Paket enthält es noch nicht – bitte ein neues Release-Paket mit dieser Erweiterung verwenden.
+
+---
+
+## Siri / Apple HomeKit Sprachsteuerung (35 Zubehörteile)
 
 - **Freihändige Steuerung fürs ganze Auto (optional · Slot 99)**: Über CarPlay einfach sagen *„Hey Siri, Fahrerklima auf 22 Grad / Klimakühlung aus / Fahrermassage ein / Ambientelicht Eisblau / Sportmodus aktivieren“* — bis zu 35 native HomeKit-Einträge (1 Bridge + bis zu 34 Zubehörteile) automatisch nach Werksausstattung gefiltert (3-Zonen-Klima, separater A/C-Kompressorschalter, Sitzheizung/-belüftung/-massage, Lenkradheizung, 30-Farben-Ambientelicht, 7 Fahrmodi, Luftfederung, Start/Stopp, HUD & Schneemodus).
 - **Direkt-Statusabfrage & Offen-Warnung (100 % nur lesend)**: Fenster, Schiebedach, Türen und Heckklappe werden strikt nur gelesen (kein Entriegeln/Fensterfahren) — beim Trennen von CarPlay wird ein Park-Snapshot gesichert und bei vergessenen Fenstern/Türen akustisch gewarnt. **v25.4.2 ergänzt den 1-Schritt-Kurzbefehl `查车况`**, der Reifendruck, Serviceintervalle, Ölstand sowie Tür-/Fensterstatus direkt ohne Rückfrage ansagt.
@@ -87,6 +108,7 @@
 
 - ✅ **Kompatibel**: **VW Touareg CR Vor-Facelift (CN 2019–2023)** mit **15" Discover Premium (MH2p)** und **12" Digital Cockpit**. Läuft auf jeder P-Firmware ohne Vorab-Update; unpassende Patches überspringen sicher. *(Hinweis: Konfigurator, Handyoberfläche, Sprachbefehle und Kurzbefehle sind auf Chinesisch. EU-Touareg siehe FAQ unten.)*
 - ❌ **Nicht kompatibel**: 9,2"-Basismodelle mit Analogtacho, CN-Facelift 2025–2026, EU-Facelift ab MJ 2024 (MIB3) sowie Touareg II (7P).
+- **Cloud Touareg ist eine unabhängige Option**: Allein gewählt aktiviert sie die integrierte leichte Nur-Lese-Erfassung (ohne HUD / Cockpit / CarPlay); mit Cockpit-Karte / HUD werden deren Telemetriewerte automatisch wiederverwendet. Der Cloud-Server wird separat gemäß [`cloud/README.md`](../cloud/README.md) betrieben.
 
 **4 wichtige Hinweise vorab:**
 
@@ -115,6 +137,7 @@
 3. **Konfigurator ausführen & speichern (Pflicht)**: `改装设置（Windows）.exe` oder `改装设置（Mac）.command` starten (alle Module sind standardmäßig aus) und eines der beiden Presets wählen:
    - **Empfohlenes Fahr-Preset** (`一键选：驾驶推荐全套`): Vollbild-/Wireless-CarPlay + HUD + Cockpit-Karte + `8080`-Webkonsole (klassisch, ohne HomeKit und ohne Start/Stopp-/360°-Änderung).
    - **Voll-Preset** (`一键选：满血全功能`): Ergänzt **Siri / HomeKit-Steuerung (Slot 99)** sowie das voreingestellte **Ultra-Dual-Theme** (automatische Geländeansicht ist aktiviert; Start/Stopp & 360° bleiben standardmäßig aus — bei Bedarf im Komfort-Bereich oder später unter `http://touareg.local:8080` → **Einstellungen** zuschalten).
+   - **Cloud Touareg gewünscht?** Unter `① Module` **Cloud Touareg** anhaken (in keinem der beiden Ein-Klick-Presets enthalten). Allein aktiviert sich die integrierte leichte Erfassung automatisch; mit Cockpit-Karte / HUD werden die vorhandenen Telemetriewerte wiederverwendet. Den separaten Cloud-Server gemäß [`cloud/README.md`](../cloud/README.md) betreiben (enthält Docker Compose, PWA und den Uploader im Fahrzeug).
    - 6–16-stellige PIN vergeben und **Auf USB speichern** (`保存到 U 盘`) klicken. Bestätigung sowie `Data`/`Meta` prüfen. (Beim Erststart ggf. unter Windows „Weitere Informationen → Trotzdem ausführen“ bzw. unter macOS „Datenschutz & Sicherheit → Dennoch öffnen“.)
 4. **Im Fahrzeug flashen**: Stick sicher auswerfen, an einem gut belüfteten Ort mit stabiler Stromversorgung parken und in einen **vorderen Daten-USB-Port** stecken (Mittelarmlehne oder unter dem Display; keine Ladeports/Hubs). Die Head-Unit startet nach ~10 Sekunden neu; **Stick erst nach Aufforderung abziehen** und alle Funktionen prüfen.
 
@@ -147,6 +170,7 @@ Nach CarPlay-Verbindung mit der rechten Lenkradtaste auf die Cockpit-Ansicht **N
 
 | Funktion | Standard | Desktop-Konfigurator Pfad | Smartphone `8080` / `:6001` Pfad |
 | :--- | :---: | :--- | :--- |
+| **Cloud Touareg (Nur-Lese-Status-Cloud)** | Aus<br>(separate Option) | `① Module` → **Cloud Touareg** (allein wird Cloud Touareg · Leicht-Erfassung automatisch ergänzt; mit Cockpit-Karte / HUD werden Telemetriewerte wiederverwendet) | Server gemäß [`cloud/README.md`](../cloud/README.md) betreiben; im Handybrowser deine HTTPS-Domain öffnen und anmelden (Home-Bildschirm-PWA, Face ID) |
 | **Siri / HomeKit (35 Einträge)** | Aus | `① Module` → **Siri / HomeKit-Steuerung** (oder Kopfzeile **Voll-Preset**) | Installation/Rückbau per USB-Konfigurator; `TouaregAC` (`202-61-129`) in eigenem Zuhause **„Touareg“** koppeln; **`http://touareg.local:8080`** → **Steuerung** (`:6001` ohne 8080) inkl. Öl-/Servicekarten & 3 Kurzbefehle |
 | **Offroad-HUD / Ultra / Vinyl-Themes** | Auto-Offroad Ein<br>Engine optional | `② Cockpit & Themes` → **Theme-Vorlagen**, Auto-Offroad-HUD & Idle-Theme (`v23_idle`) | `http://touareg.local:8080` → **Cockpit** für Theme-Wechsel & `.js`-Upload; **Einstellungen** für `offroad_auto` / `v23_idle` |
 | **Werkskarten-Telemetrie-Overlay** | Aus | `② Cockpit & Themes` → `dash_overlay` aktivieren (optional `dash_overlay_native` beim Wechsel zur Werkskarte) | `http://touareg.local:8080` → **Einstellungen** → `dash_overlay` / `dash_overlay_native` |
@@ -202,7 +226,7 @@ Nach CarPlay-Verbindung mit der rechten Lenkradtaste auf die Cockpit-Ansicht **N
 
 - **Vollständiges Changelog**: [`docs/RELEASE_NOTES.md`](RELEASE_NOTES.md).
 - **On-Demand-SSH (`:2012`)**: SSH im Konfigurator aktivieren (fahrzeugspezifischer Ed25519-Schlüssel landet auf dem Desktop, niemals auf dem Stick) und bei Bedarf unter `8080 → Einstellungen → Erweitert & Diagnose` für 30 Minuten einschalten (schaltet nach Ablauf oder Neustart automatisch ab; Details in [`docs/07`](07-无线控制台与SSH开发.md)).
-- **Doku & Quellcode**: Praxisberichte in [`docs/01~09`](README.md) (Chinesisch), Plattformreferenz in [`docs/reference/`](reference/README.md), Quellcode unter [`src/`](../src), Konfigurator & Theme-Sandbox unter [`tools/`](../tools).
+- **Doku & Quellcode**: Praxisberichte in [`docs/01~10`](README.md) (Chinesisch), Plattformreferenz in [`docs/reference/`](reference/README.md), Quellcode unter [`src/`](../src), Konfigurator & Theme-Sandbox unter [`tools/`](../tools) und Cloud Touaregs selbst gehostete PWA/Server unter [`cloud/`](../cloud).
 - **Dank**: An [luanqibazao0123-bot](https://github.com/luanqibazao0123-bot) ([#7](https://github.com/a78c7/touareg-cn-carplay-mods/issues/7)), [massif-01](https://github.com/massif-01) ([#10](https://github.com/a78c7/touareg-cn-carplay-mods/issues/10)), [sy6904](https://github.com/sy6904) ([#14](https://github.com/a78c7/touareg-cn-carplay-mods/issues/14)), [Lovingwatchcat](https://github.com/Lovingwatchcat) ([#16](https://github.com/a78c7/touareg-cn-carplay-mods/issues/16)) sowie die Upstream-Autoren [LawPaul/MH2p_SD_ModKit](https://github.com/LawPaul/MH2p_SD_ModKit), [fifthBro/mh2p-cluster](https://github.com/fifthBro/mh2p-cluster) & [mh2p-ssh-access](https://github.com/fifthBro/mh2p-ssh-access), [davecozens/touareg-carplay](https://github.com/davecozens/touareg-carplay) und [luka-dev](https://github.com/luka-dev).
 
 </details>
