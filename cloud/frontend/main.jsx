@@ -1627,47 +1627,50 @@ function App() {
   const relay = state?.relay;
   const contacted = !fail && relay?.lastContact && state.now + clock - relay.lastContact <= 90;
   return (
-    <main>
-      <header>
-        <img width="34" src="/icon.svg" alt="大众 VW 标志" />
-        <strong>云·途锐</strong>
-        {state?.demo && (
-          <button className="demo" onClick={() => nav(3)}>
-            模拟数据
-          </button>
-        )}
-        <div className="header-actions">
-          <button
-            className="header-icon"
-            onClick={openAlerts}
-            aria-label={`离车提醒（${alertCount}）`}
-          >
-            <Bell size={19} />
-            {alertCount > 0 && (
-              <span className="count-badge">
-                {alertCount > 99 ? "99+" : alertCount}
-              </span>
-            )}
-          </button>
-          <button
-            className="header-icon"
-            onClick={logout}
-            aria-label="退出登录"
-          >
-            <LogOut size={19} />
-          </button>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <img width="34" src="/icon.svg" alt="大众 VW 标志" />
+          <strong>云·途锐</strong>
+          {state?.demo && (
+            <button className="demo" onClick={() => nav(3)}>
+              模拟数据
+            </button>
+          )}
+          <div className="header-actions">
+            <button
+              className="header-icon"
+              onClick={openAlerts}
+              aria-label={`离车提醒（${alertCount}）`}
+            >
+              <Bell size={19} />
+              {alertCount > 0 && (
+                <span className="count-badge">
+                  {alertCount > 99 ? "99+" : alertCount}
+                </span>
+              )}
+            </button>
+            <button
+              className="header-icon"
+              onClick={logout}
+              aria-label="退出登录"
+            >
+              <LogOut size={19} />
+            </button>
+          </div>
         </div>
       </header>
-      {fail && (
-        <div className="notice" role="alert">
-          <CloudOff />
-          无法连接服务，{state ? "当前为上次读取结果" : "请联网后重试"}
-          <button onClick={() => reload()}>重试</button>
-        </div>
-      )}
-      {!state && !fail && <section>正在读取车辆状态…</section>}
-      {state && (
-        <>
+      <main>
+        {fail && (
+          <div className="notice" role="alert">
+            <CloudOff />
+            无法连接服务，{state ? "当前为上次读取结果" : "请联网后重试"}
+            <button onClick={() => reload()}>重试</button>
+          </div>
+        )}
+        {!state && !fail && <section>正在读取车辆状态…</section>}
+        {state && (
+          <>
           {tab === 0 && relay?.failure && !fail && (
             <div className="notice" role="status">
               <CloudOff size={20} />
@@ -1781,9 +1784,10 @@ function App() {
               )
             )}
           </dialog>
-        </>
-      )}
-    </main>
+          </>
+        )}
+      </main>
+    </>
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
