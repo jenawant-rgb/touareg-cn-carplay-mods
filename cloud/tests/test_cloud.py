@@ -1024,3 +1024,21 @@ def test_tire_trend_and_slow_leak_hint_from_daily_aggregates(tmp_path):
         assert tire["wheels"]["fl"]["delta"] == -0.2
         assert tire["wheels"]["fr"]["delta"] == 0.0
         assert tire["suspects"] == ["fl"]
+
+
+def test_trip_oil_warmup_measurement(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    posts = [
+        sample(now - 180, parked=True, speedKmh=0, odoKm=1000, oilTempC=33),
+        sample(now - 150, parked=False, speedKmh=20, odoKm=1010, oilTempC=45),
+        sample(now - 120, parked=False, speedKmh=40, odoKm=1030, oilTempC=60),
+        sample(now - 90, parked=False, speedKmh=45, odoKm=1040, oilTempC=70),
+        sample(now - 60, parked=False, speedKmh=30, odoKm=1045, oilTempC=75),
+        sample(now - 30, parked=True, speedKmh=0, odoKm=1050, oilTempC=78),
+    ]
+    for p in posts:
+        assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
+    trip = client.get("/api/dashboard").json()["trips"][0]
+    assert trip["oilStartC"] == 45
+    assert trip["oilWarmupSec"] == 60
