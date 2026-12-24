@@ -1198,7 +1198,7 @@ function Bars({ items, unit }) {
   );
 }
 
-function FuelAnalytics({ data, trips, analytics }) {
+function FuelAnalytics({ data, trips, analytics, latest }) {
   if (!data) return (
     <section><h2>用车分析</h2><div className="empty">正在分析…</div></section>
   );
@@ -1222,6 +1222,9 @@ function FuelAnalytics({ data, trips, analytics }) {
   const tire = analytics?.tire;
   const tireDays = tire?.days || [];
   const tireCols = [["fl", "左前"], ["fr", "右前"], ["rl", "左后"], ["rr", "右后"]];
+  const battery = [...(analytics?.days || [])].reverse().find((d) => d.battery?.count > 0)?.battery;
+  const batteryV = latest?.batteryVoltageV;
+  const ignition = latest?.ignition;
   return (
     <section className="analysis">
       <h2>用车分析</h2>
@@ -1275,6 +1278,21 @@ function FuelAnalytics({ data, trips, analytics }) {
           <small>胎压取停车快照的日均值并参考车外温度；当前实车未提供有效轮胎温度，不能单独据此诊断慢漏气。</small>
         </>
       )}
+      <h3>12V 电池 <small>试采字段 · 待实车确认</small></h3>
+      {batteryV == null ? (
+        <div className="chart-empty">
+          当前快照还没有电池电压。安装带电池探针的 CloudSense 后，如果实车支持
+          `DynamicVehicleInfoMidFrequent.batteryVoltage`，这里会自动显示最近电压与日统计。
+        </div>
+      ) : (
+        <div className="kpi-grid">
+          <div><small>最近电压</small><b>{batteryV.toFixed(1)}<em>V</em></b></div>
+          <div><small>点火状态</small><b>{ignition === true ? "点火" : ignition === false ? "熄火" : "未知"}</b></div>
+          <div><small>本日平均</small><b>{battery?.avgV == null ? "—" : battery.avgV.toFixed(2)}<em>V</em></b></div>
+          <div><small>本日最低</small><b>{battery?.minV == null ? "—" : battery.minV.toFixed(1)}<em>V</em></b></div>
+        </div>
+      )}
+      <small>电压只作 12V 电池状态趋势参考，不能替代电池健康度/SOH 检测。</small>
       <h3>加油统计</h3>
       <div className="kpi-grid">
         <div><small>检测到加油</small><b>{summary.fills ?? 0}<em>次</em></b></div>
@@ -1631,7 +1649,7 @@ function App() {
               />
             </div>}
           {tab === 1 && <Records items={state.trips} mode="trips" open={show} />}
-          {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} analytics={state.analytics} />}
+          {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} analytics={state.analytics} latest={row?.data} />}
           {tab === 3 && (
             <section>
               <h2>云·途锐设置</h2>
