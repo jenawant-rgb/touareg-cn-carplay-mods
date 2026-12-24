@@ -984,3 +984,43 @@ def test_low_fuel_and_tire_crossing_alerts(client):
     assert any("油量偏低" in m for m in messages)
     assert any("左前胎压偏低" in m for m in messages)
     assert all(a["time"] == now - 30 for a in alerts)
+
+
+def test_tire_trend_and_slow_leak_hint_from_daily_aggregates(tmp_path):
+    import json
+    import sqlite3
+    from datetime import date
+
+    db = tmp_path / "tire.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    today = date(*time.gmtime(now + 8 * 3600)[:3])
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        with sqlite3.connect(db) as conn:
+            for back, fl in ((2, 2.4), (1, 2.3), (0, 2.2)):
+                day = date.fromordinal(today.toordinal() - back).isoformat()
+                conn.execute(
+                    "insert into daily_stats (day,tire_sum,tire_count,tire_min,outside_sum,"
+                    "outside_count,battery_sum,battery_count,battery_min,battery_max,samples,updated_at) "
+                    "values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        day,
+                        json.dumps({"fl": fl, "fr": 2.4, "rl": 2.4, "rr": 2.4}),
+                        json.dumps({"fl": 1, "fr": 1, "rl": 1, "rr": 1}),
+                        json.dumps({"fl": fl, "fr": 2.4, "rl": 2.4, "rr": 2.4}),
+                        15.0,
+                        1,
+                        0.0,
+                        0,
+                        None,
+                        None,
+                        1,
+                        now,
+                    ),
+                )
+        tire = c.get("/api/dashboard").json()["analytics"]["tire"]
+        assert tire["daysWithData"] == 3
+        assert tire["wheels"]["fl"]["delta"] == -0.2
+        assert tire["wheels"]["fr"]["delta"] == 0.0
+        assert tire["suspects"] == ["fl"]
