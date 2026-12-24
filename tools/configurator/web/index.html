@@ -836,7 +836,26 @@ function setFeat(id, v){
     if (sel.siri === 'install') { sel.siri = 'skip'; notes.siri = ['info', '依赖 HUD，已改回不处理。']; sub.push('语音键短按唤 Siri'); }
     if (sub.length) showModal('已同步取消关联模块', '已将「导航上 HUD」设为不处理，依赖它的「' + sub.join('」、「') + '」已同步恢复为「不处理」。');
   }
+  syncCloudDeps();
   renderAll();
+}
+
+
+function syncCloudDeps(){
+  if (sel.cloudtouareg === 'install') {
+    if (sel.cluster === 'install') {
+      if (sel.cloudsense !== 'skip') {
+        sel.cloudsense = 'skip';
+        notes.cloudsense = ['info', '已选择仪表地图：云·途锐复用现有遥测，轻量采集自动设为「不处理」。'];
+      }
+    } else if (sel.cloudsense !== 'install') {
+      sel.cloudsense = 'install';
+      notes.cloudsense = ['info', '只装云·途锐：自动启用内置轻量只读采集。'];
+    }
+  } else if (sel.cloudsense === 'install') {
+    sel.cloudsense = 'skip';
+    notes.cloudsense = ['info', '轻量采集只随云·途锐自动启用；未安装云·途锐时已改回不处理。'];
+  }
 }
 
 function applyFeatPreset(kind){
@@ -1429,6 +1448,7 @@ $('order').addEventListener('dragover', e => { const li = e.target.closest('li[d
 $('order').addEventListener('drop', e => { const li = e.target.closest('li[data-ix]'); if (!li || dragIx < 0) return; e.preventDefault(); const to = +li.dataset.ix; const L = curItems(); const [m] = L.splice(dragIx, 1); L.splice(to, 0, m); dragIx = -1; renderDash(); renderSummary(); });
 
 $('save').addEventListener('click', async () => {
+  syncCloudDeps();
   if (!S.features.some(f => sel[f.id] === 'install' || sel[f.id] === 'uninstall')) {
     showModal('请至少选择 1 项功能', '请至少勾选 1 项要安装或卸载的功能，再保存到 U 盘。');
     return;

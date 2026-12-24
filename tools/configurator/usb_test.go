@@ -113,6 +113,10 @@ func TestShippedLayout(t *testing.T) {
 		for _, f := range features {
 			want[f.ID] = action
 		}
+		if action == "install" {
+			// all-installed layout uses cluster telemetry, so CloudSense is skipped.
+			want["cloudsense"] = "skip"
+		}
 		if err := p.checkPlan(want); err != nil {
 			t.Fatal(err)
 		}

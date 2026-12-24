@@ -40,6 +40,8 @@ var features = []feature{
 	{"nobtauth", "去除蓝牙「输入用户名」弹窗", "屏蔽蓝牙连接时反复弹出的认证输入框，不影响通话、听歌与 CarPlay", []string{"VW_NoBtAuthPopup"}},
 	{"nosimpopup", "屏蔽「SIM 仅用于数据」弹窗", "屏蔽投屏时反复弹出的 SIM 数据提示框，不影响车机联网与 SOS", []string{"VW_NoSimPopup"}},
 	{"wifi", "手机无线控制台（CarPlay 零干扰版）", "连无线 CarPlay 直接打开 10.174.189.1:8080 调表/换皮肤/无线升级（无需填热点；按需临时开 SSH）", []string{"VW_WiFi_Dev"}},
+	{"cloudtouareg", "云·途锐", "手机云端查看最后一次车况（只读）。只装云·途锐时自动启用内置轻量采集；如果同时选了仪表地图/HUD，则复用现有遥测，不重复采集。", []string{"VW_CloudProbe"}},
+	{"cloudsense", "云·途锐 · 轻量采集", "只装云·途锐时使用的内置只读 DSI 采集；与仪表地图互斥，不能同时安装。", []string{"VW_CloudSense"}},
 }
 
 // info-box catalogue; keys and labels must match g_items[] in src/cl_render/dash.c (build.sh checks the keys)
@@ -759,6 +761,24 @@ type applyReq struct {
 	Wifi     wifiReq           `json:"wifi"`
 }
 
+// validateCloudChoice enforces that 云·途锐 uses either the stock cluster telemetry
+// (cluster installed, no CloudSense) or its own lightweight read-only collector.
+func validateCloudChoice(f map[string]string) error {
+	if f["cloudtouareg"] == "install" {
+		if f["cluster"] == "install" {
+			if f["cloudsense"] == "install" {
+				return errors.New("已选择仪表地图/HUD：云·途锐会复用现有遥测，「云·途锐 · 轻量采集」必须设为不处理，不能同时安装")
+			}
+		} else if f["cloudsense"] != "install" {
+			return errors.New("只安装云·途锐时必须同时安装「云·途锐 · 轻量采集」（配置器会自动勾选）")
+		}
+	}
+	if f["cloudsense"] == "install" && f["cloudtouareg"] != "install" {
+		return errors.New("「云·途锐 · 轻量采集」只能与云·途锐一起安装")
+	}
+	return nil
+}
+
 func validate(r applyReq) error {
 	for _, f := range features {
 		switch r.Features[f.ID] {
@@ -783,6 +803,9 @@ func validate(r applyReq) error {
 	}
 	if r.Features["hud"] == "uninstall" && (r.Features["cluster"] != "uninstall" || r.Features["siri"] != "uninstall") {
 		return errors.New("卸载「导航上 HUD」时，「仪表地图 + 大字运动信息框」与「语音键短按唤 Siri」也要一起卸载")
+	}
+	if err := validateCloudChoice(r.Features); err != nil {
+		return err
 	}
 	if len(r.Dash.Items) > maxRows {
 		return fmt.Errorf("信息框最多 %d 项", maxRows)

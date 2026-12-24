@@ -62,18 +62,20 @@ func TestV21SportBarsAndChassisDashRoundTrip(t *testing.T) {
 
 	req := applyReq{
 		Features: map[string]string{
-			"fullscreen": "install",
-			"carplay":    "install",
-			"aa":         "skip",
-			"carlife":    "skip",
-			"hud":        "install",
-			"cluster":    "install",
-			"voice":      "skip",
-			"siri":       "install",
-			"wifi5gfix":  "skip",
-			"nobtauth":   "skip",
-			"nosimpopup": "skip",
-			"wifi":       "skip",
+			"fullscreen":   "install",
+			"carplay":      "install",
+			"aa":           "skip",
+			"carlife":      "skip",
+			"hud":          "install",
+			"cluster":      "install",
+			"voice":        "skip",
+			"siri":         "install",
+			"wifi5gfix":    "skip",
+			"nobtauth":     "skip",
+			"nosimpopup":   "skip",
+			"wifi":         "skip",
+			"cloudtouareg": "skip",
+			"cloudsense":   "skip",
 		},
 		Dash: dashConf{
 			Show:       true,
@@ -222,8 +224,8 @@ func TestRealUSBPackageAllDefaultOffAndUninstallable(t *testing.T) {
 	if len(st.Errors) > 0 {
 		t.Fatalf("unexpected USB package errors: %v", st.Errors)
 	}
-	if len(features) != 12 {
-		t.Fatalf("expected 12 streamlined features (incl. optional VW_VoiceClimate, VW_HUD_4_OkMapSwitch retired), got %d", len(features))
+	if len(features) != 14 {
+		t.Fatalf("expected 14 features (incl. optional VW_VoiceClimate, 云·途锐, VW_HUD_4_OkMapSwitch retired), got %d", len(features))
 	}
 	if isDir(filepath.Join(realUSB, parkDir, "VW_HUD_4_OkMapSwitch")) || isDir(filepath.Join(realUSB, "Mods", "VW_HUD_4_OkMapSwitch")) {
 		t.Fatalf("retired VW_HUD_4_OkMapSwitch directory must not exist in USB/")

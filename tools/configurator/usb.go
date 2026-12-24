@@ -209,6 +209,9 @@ func (p pkg) checkPlan(want map[string]string) error {
 	if plan["hud"] == "uninstall" && (plan["cluster"] != "uninstall" || plan["siri"] != "uninstall") {
 		return errors.New("卸载 HUD 必须同时卸载仪表地图与短按 Siri")
 	}
+	if err := validateCloudChoice(plan); err != nil {
+		return err
+	}
 	return nil
 }
 
