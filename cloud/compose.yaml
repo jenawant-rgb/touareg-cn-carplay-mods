@@ -17,6 +17,9 @@ services:
       OWNER_KEY: ${OWNER_KEY:?configure OWNER_KEY}
       DEVICE_KEY: ${DEVICE_KEY:?configure DEVICE_KEY}
       DATABASE_URL: postgresql+psycopg://garage:${DB_PASS:?configure DB_PASS}@db/garage
+      AMAP_JS_KEY: ${AMAP_JS_KEY:-}
+      AMAP_JS_SECURITY_CODE: ${AMAP_JS_SECURITY_CODE:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://mytouareg.ishere.cn}
   db:
     image: postgres:16-alpine
     restart: unless-stopped

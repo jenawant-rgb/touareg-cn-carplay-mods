@@ -1,3 +1,20 @@
+html,
+body {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+body {
+  touch-action: pan-y pinch-zoom;
+}
+body.map-open {
+  touch-action: auto;
+}
+@supports (overflow: clip) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
 :root {
   font:
     15px -apple-system,
@@ -420,10 +437,60 @@ dialog .measures {
 dialog .split {
   margin-top: 10px;
 }
-.login {
-  max-width: 380px;
-  margin: 12vh auto;
-  padding: 26px;
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  min-height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: calc(clamp(24px, 7vh, 72px) + env(safe-area-inset-top))
+    clamp(12px, 4vw, 24px) calc(24px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 12% 12%, #dfefec 0, transparent 32rem),
+    radial-gradient(circle at 90% 90%, #e3eeee 0, transparent 28rem),
+    #f3f6f6;
+}
+.card.login {
+  width: 100%;
+  max-width: 400px;
+  margin: 0;
+  padding: clamp(24px, 6vw, 32px);
+  border-color: #e0eae9;
+  border-radius: 26px;
+  box-shadow:
+    0 28px 60px -32px #1c4d4b4d,
+    0 2px 8px #1c4d4b08;
+}
+.login-logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  box-shadow: 0 7px 18px -6px #001e5066;
+}
+.login h1 {
+  margin: 20px 0 0;
+  font-size: clamp(24px, 6vw, 28px);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  color: #102b32;
+}
+.login-lead {
+  display: block;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.login-field {
+  display: block;
+  margin-top: 24px;
+  color: #29454c;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
 }
 .login h2,
 small + h3,
@@ -443,6 +510,132 @@ small + h3,
 .primary:hover {
   background: var(--green);
   color: #fff;
+}
+.login .login-field input {
+  height: 50px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border-color: #789791;
+  border-radius: 14px;
+  background: #fbfdfd;
+  color: #142d35;
+  font-size: 16px;
+  font-weight: 400;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+.login .login-field input::placeholder {
+  color: #5b7378;
+  opacity: 1;
+}
+.login .login-field input:hover {
+  border-color: #5f7b78;
+}
+.login .login-field input:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+  border-color: var(--green);
+  background: #fff;
+  box-shadow: 0 0 0 4px #39ad951f;
+}
+.login-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff4ef;
+  color: #923b24;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.login-error svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.login .login-submit {
+  min-height: 50px;
+  margin-top: 22px;
+  border: 1px solid var(--green);
+  border-radius: 14px;
+  background: #086961;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  box-shadow: 0 7px 16px -10px #08696199;
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.1s ease;
+}
+.login .login-submit:hover:not(:disabled) {
+  background: #075e57;
+  color: #fff;
+  box-shadow: 0 8px 18px -9px #08696199;
+}
+.login .login-error + .login-submit {
+  margin-top: 14px;
+}
+.login .login-submit:active:not(:disabled),
+.login-faceid:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.login .login-submit:focus-visible,
+.login-faceid:focus-visible {
+  outline: 3px solid #174e49;
+  outline-offset: 2px;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #d9e7e5;
+}
+.login-faceid {
+  width: 100%;
+  min-height: 50px;
+  gap: 8px;
+  border: 1px solid #789791;
+  border-radius: 14px;
+  background: #fff;
+  color: #075d55;
+  font-size: 15px;
+  font-weight: 650;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.1s ease;
+}
+.login-faceid:hover:not(:disabled) {
+  border-color: #5f7b78;
+  background: #f1f8f6;
+  color: #075d55;
+}
+.login-faceid-hint {
+  display: block;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
 }
 @media (min-width: 880px) {
   main {
@@ -499,6 +692,15 @@ small + h3,
   .spin {
     animation: none;
   }
+  .login .login-field input,
+  .login .login-submit,
+  .login-faceid {
+    transition: none;
+  }
+  .login .login-submit:active:not(:disabled),
+  .login-faceid:active:not(:disabled) {
+    transform: none;
+  }
 }
 .control-row { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 .controls .primary { display: flex; margin: 0; gap: 8px; }
@@ -515,3 +717,233 @@ summary { cursor: pointer; color: var(--green); font-weight: 600; padding: 6px 0
 .observation thead { color: var(--green); }
 .observation [role=alert] { color: #a33a1e; }
 .observation p { gap: 8px; flex-wrap: wrap; }
+
+dialog.mapdialog {
+  width: min(94vw, 680px);
+  max-height: 92dvh;
+  padding: 16px;
+}
+dialog.mapdialog h3 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 50px 12px 0;
+  font-size: 15px;
+}
+dialog.mapdialog .amapbox {
+  display: block;
+  width: 100%;
+  height: min(62dvh, 480px);
+  border: 0;
+  border-radius: 14px;
+  margin: 0 0 10px;
+  background: #e8efee;
+  overflow: hidden;
+}
+button.card.parking {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+dialog.mapdialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 640px) {
+  dialog.mapdialog {
+    width: auto;
+    height: auto;
+    max-height: none;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    border-radius: 0;
+    padding: calc(env(safe-area-inset-top) + 12px) 18px
+      calc(env(safe-area-inset-bottom) + 14px);
+    inset: 0;
+    overflow: hidden;
+  }
+  dialog.mapdialog h3 {
+    margin: 0 52px 8px 0;
+  }
+  dialog.mapdialog .close {
+    top: calc(env(safe-area-inset-top) + 12px);
+    right: 18px;
+  }
+  dialog.mapdialog .amapbox {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    border-radius: 16px;
+    margin: 0 0 10px;
+  }
+  dialog.mapdialog > small {
+    flex: 0 0 auto;
+    margin-top: 0;
+    padding: 0 2px;
+    line-height: 1.5;
+  }
+}
+
+.password-form {
+  margin-top: 18px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.password-form label {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.password-form input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #c9dada;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 16px;
+}
+.password-form .primary {
+  margin-top: 14px;
+}
+.password-form small {
+  display: block;
+  margin-top: 8px;
+}
+
+.passkey-settings {
+  margin-top: 18px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.passkey-settings small {
+  display: block;
+  margin-top: 8px;
+}
+.passkey-settings .primary {
+  margin-top: 12px;
+}
+.passkey-settings .record {
+  margin-top: 2px;
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-icon {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: white;
+}
+.count-badge {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: #ad3b2d;
+  color: white;
+  font-size: 10px;
+  line-height: 16px;
+}
+.fuel.warn div {
+  background: linear-gradient(90deg, #b97411, #f1b54d);
+}
+.fuel.low div {
+  background: linear-gradient(90deg, #b92d28, #ec6d56);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.kpi-grid > div {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #fbffff;
+}
+.kpi-grid small { display: block; font-size: 12px; }
+.kpi-grid b { display: block; margin-top: 3px; font-size: 22px; }
+.kpi-grid em { font-style: normal; font-size: 12px; margin-left: 4px; font-weight: 500; }
+.trend { display: block; width: 100%; height: auto; margin: 4px 0 14px; }
+.chart-empty { color: var(--muted); padding: 14px 4px; font-size: 13px; }
+.chart-empty.small { padding: 0; }
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 140px;
+  padding: 8px 4px 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.bar {
+  flex: 1 0 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 46px;
+}
+.bar span {
+  width: 70%;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(#14746c, #91d3b3);
+}
+.bar b { font-size: 11px; font-weight: 600; }
+.bar small { font-size: 11px; color: var(--muted); }
+.fuel-events p { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.fuel-events p b { font-size: 14px; }
+.fuel-events p span { font-size: 14px; }
+.fuel-events p small { color: var(--muted); }
+
+.trip-main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+.trip-main > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.trip-main small { display: block; }
+.trip-main b { display: block; font-size: 19px; margin-top: 3px; }
+.trip-address { align-items: flex-start; }
+.trip-address b { min-width: 36px; }
+.trip-detail h3 { margin-top: 20px; }
+
+.trip-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.trip-tail b { font-weight: 600; }
+.tank-form input { max-width: 180px; }
+
+.trip-map {
+  width: 100%;
+  height: 260px;
+  border-radius: 14px;
+  overflow: hidden;
+  margin: 8px 0 12px;
+  background: #e8efee;
+}

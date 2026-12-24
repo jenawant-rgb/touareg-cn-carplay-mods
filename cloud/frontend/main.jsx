@@ -1,4 +1,4 @@
-import Observation from "./Observation.jsx";
+import AMapLoader from "@amap/amap-jsapi-loader";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -6,7 +6,7 @@ import {
   Route,
   Bell,
   Settings2,
-  RefreshCw,
+  ChartColumn,
   MapPin,
   ChevronRight,
   History,
@@ -24,13 +24,16 @@ import {
   TriangleAlert,
   Radio,
   LogOut,
+  CircleAlert,
+  LoaderCircle,
+  ScanFace,
 } from "lucide-react";
 import "./style.css";
 
 const tabs = [
   [CarFront, "车况"],
   [Route, "行程"],
-  [Bell, "提醒"],
+  [ChartColumn, "用车"],
   [Settings2, "设置"],
 ];
 const sensors = {
@@ -66,6 +69,11 @@ const date = (t) =>
     minute: "2-digit",
     hour12: false,
   });
+const shortDate = (t) =>
+  new Date(t * 1000).toLocaleDateString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+  });
 const age = (s) =>
   s < 60
     ? "刚刚"
@@ -74,14 +82,6 @@ const age = (s) =>
       : s < 86400
         ? Math.floor(s / 3600) + " 小时前"
         : Math.floor(s / 86400) + " 天前";
-const directions = (p) =>
-  "https://maps.apple.com/?ll=" +
-  p.lat +
-  "," +
-  p.lon +
-  "&q=" +
-  encodeURIComponent(p.label || "停车位置");
-
 async function api(path, method = "GET", body) {
   const response = await fetch("/api/" + path, {
     method,
@@ -178,36 +178,175 @@ function Telemetry({ d }) {
     </div>
   );
 }
-function Parking({ row }) {
-  if (!row)
-    return (
-      <section>
+let amapLoaderKey = "";
+let amapLoaderPromise = null;
+function loadAmap(amap) {
+  if (!amap || !amap.key) return Promise.reject(new Error("高德地图未配置"));
+  if (!amapLoaderPromise || amapLoaderKey !== amap.key) {
+    window._AMapSecurityConfig = { securityJsCode: amap.securityCode || "" };
+    amapLoaderKey = amap.key;
+    amapLoaderPromise = AMapLoader.load({
+      key: amap.key,
+      version: "2.0",
+      plugins: ["AMap.Scale", "AMap.Geocoder"],
+    }).catch((err) => {
+      amapLoaderPromise = null;
+      amapLoaderKey = "";
+      throw err;
+    });
+  }
+  return amapLoaderPromise;
+}
+function Parking({ row, amap }) {
+  const [open, setOpen] = useState(false);
+  const [mapError, setMapError] = useState("");
+  const mapDialog = useRef(null);
+  const mapDiv = useRef(null);
+  const mapObj = useRef(null);
+  const p = row ? row.data.position : null;
+  const lat = p ? Number(p.lat) : null;
+  const lon = p ? Number(p.lon) : null;
+  const [address, setAddress] = useState("");
+  const [addressFailed, setAddressFailed] = useState(false);
+
+  useEffect(() => {
+    if (lat === null || lon === null) {
+      setAddress("");
+      setAddressFailed(false);
+      return;
+    }
+    if (!amap || !amap.key) {
+      setAddress("");
+      setAddressFailed(true);
+      return;
+    }
+    let cancelled = false;
+    setAddress("");
+    setAddressFailed(false);
+    loadAmap(amap)
+      .then((AMap) => {
+        if (cancelled) return;
+        const geocoder = new AMap.Geocoder({ extensions: "base" });
+        geocoder.getAddress([lon, lat], (status, result) => {
+          if (cancelled) return;
+          const r = status === "complete" && result && result.regeocode;
+          const text = r && r.formattedAddress;
+          if (text) setAddress(text);
+          else setAddressFailed(true);
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setAddressFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [lat, lon, amap && amap.key, amap && amap.securityCode]);
+
+  useEffect(() => {
+    if (!mapDialog.current) return;
+    if (open && !mapDialog.current.open) mapDialog.current.showModal();
+    if (!open && mapDialog.current.open) mapDialog.current.close();
+  }, [open]);
+
+  useEffect(() => {
+    document.body.classList.toggle("map-open", open);
+    return () => document.body.classList.remove("map-open");
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!amap || !amap.key) {
+      setMapError("高德地图未配置");
+      return;
+    }
+    let cancelled = false;
+    setMapError("");
+    loadAmap(amap)
+      .then((AMap) => {
+        if (cancelled || !mapDiv.current) return;
+        if (mapObj.current) mapObj.current.destroy();
+        const map = new AMap.Map(mapDiv.current, {
+          zoom: lat !== null && lon !== null ? 17 : 4,
+          center: lat !== null && lon !== null ? [lon, lat] : [104.195397, 35.86166],
+          viewMode: "2D",
+          doubleClickZoom: true,
+        });
+        if (lat !== null && lon !== null) {
+          map.add(
+            new AMap.Marker({
+              position: [lon, lat],
+              title: "停车位置",
+            })
+          );
+        }
+        mapObj.current = map;
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setMapError(
+            "高德地图加载失败" +
+              (e && e.message ? "：" + e.message : "，请检查 Key、安全密钥和域名白名单")
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+      if (mapObj.current) {
+        mapObj.current.destroy();
+        mapObj.current = null;
+      }
+    };
+  }, [open, lat, lon, amap && amap.key, amap && amap.securityCode]);
+
+  return (
+    <>
+      <button
+        className="card parking"
+        type="button"
+        onClick={() => setOpen(true)}
+      >
+        <span className="symbol">
+          <MapPin />
+        </span>
+        <div>
+          <small>{row ? "最后停车 · " + date(row.captured) : "停车位置"}</small>
+          <strong>
+            {p
+              ? p.label || address || (addressFailed ? "地址暂不可用" : "正在获取地址…")
+              : "位置不可用（车机未上报有效坐标）"}
+          </strong>
+        </div>
+        <ArrowUpRight />
+      </button>
+      <dialog
+        ref={mapDialog}
+        className="mapdialog"
+        onClose={() => setOpen(false)}
+      >
+        <button
+          className="close"
+          type="button"
+          aria-label="关闭地图"
+          onClick={() => setOpen(false)}
+        >
+          <X />
+        </button>
         <h3>
           <MapPin />
-          停车位置
+          {row ? "最后停车 · " + date(row.captured) : "停车位置"}
         </h3>
-        <small>暂无已授权的停车坐标</small>
-      </section>
-    );
-  const p = row.data.position;
-  return (
-    <a
-      className="card parking"
-      href={directions(p)}
-      target="_blank"
-      rel="noreferrer"
-    >
-      <span className="symbol">
-        <MapPin />
-      </span>
-      <div>
-        <small>最后停车 · {date(row.captured)}</small>
-        <strong>
-          {p.label || p.lat.toFixed(4) + " , " + p.lon.toFixed(4)}
-        </strong>
-      </div>
-      <ArrowUpRight />
-    </a>
+        <div ref={mapDiv} className="amapbox" />
+        {mapError && (
+          <p className="notice" role="alert">
+            {mapError}
+          </p>
+        )}
+        <small>
+          {(p
+            ? p.label || address || (addressFailed ? "地址暂不可用" : "正在获取地址…")
+            : "位置不可用（车机未上报有效坐标），地图未标记车辆位置") + " · 高德地图"}
+        </small>
+      </dialog>
+    </>
   );
 }
 const actions = { closeWindows: "关闭车窗", lock: "锁车" };
@@ -286,7 +425,7 @@ function Sources({ row }) {
   );
 }
 
-function Status({ row, now, parking, open, stale, controls, reload }) {
+function Status({ row, now, parking, open, stale, controls, reload, amap }) {
   const d = row?.data ?? EMPTY,
     captured = row?.captured ?? null,
     delta = captured == null ? null : now - captured,
@@ -294,6 +433,8 @@ function Status({ row, now, parking, open, stale, controls, reload }) {
   const left = Object.keys(sensors).filter(
     (k) => k !== "locked" && d[k] === true,
   );
+  const fuelClass =
+    d.fuelPct == null ? "" : d.fuelPct < 20 ? "low" : d.fuelPct < 60 ? "warn" : "";
   return (
     <>
       <section className="hero">
@@ -309,7 +450,14 @@ function Status({ row, now, parking, open, stale, controls, reload }) {
         </div>
         <img className="car" src="/touareg-cr.webp" alt="银色大众途锐 CR 侧前方效果图" />
         <Measures d={d} />
-        <div className="fuel">
+        <div
+          className={"fuel " + fuelClass}
+          role="progressbar"
+          aria-label="剩余油量"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={d.fuelPct ?? undefined}
+        >
           <div style={{ width: (d.fuelPct ?? 0) + "%" }} />
         </div>
         <div className="timestamp">
@@ -352,7 +500,7 @@ function Status({ row, now, parking, open, stale, controls, reload }) {
           </small>
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
-        <Parking row={parking} />
+        <Parking row={parking} amap={amap} />
         <Telemetry d={d} />
       </div>
     </>
@@ -378,7 +526,7 @@ function Records({ items, open, mode }) {
       {!items.length && <div className="empty">暂无记录</div>}
       {items.map((r) =>
         mode === "trips" ? (
-          <div className="record" key={r.start}>
+          <button className="record" key={r.start} onClick={() => open({ ...r, kind: "trip" })}>
             <span className="symbol">
               <Route />
             </span>
@@ -387,12 +535,16 @@ function Records({ items, open, mode }) {
                 {date(r.start)} — {date(r.end).slice(-5)}
               </strong>
               <small>
-                {Math.ceil((r.end - r.start) / 60)} 分钟 ·{" "}
-                {r.position?.label || "未提供位置"}
+                {Math.ceil((r.end - r.start) / 60)} 分钟
+                {r.avgSpeedKmh != null ? ` · 均速 ${r.avgSpeedKmh} km/h` : ""}
+                {r.avgL100 != null ? ` · 约 ${r.avgL100} L/100km` : ""}
               </small>
             </div>
-            <b>{r.km} km</b>
-          </div>
+            <span className="trip-tail">
+              <b>{r.km} km</b>
+              <ChevronRight size={18} aria-hidden="true" />
+            </span>
+          </button>
         ) : mode === "alerts" ? (
           <div className="record" key={r.time}>
             <span className="symbol warning">
@@ -424,34 +576,608 @@ function Records({ items, open, mode }) {
     </section>
   );
 }
-function Login({ reload }) {
-  const [err, setErr] = useState(false);
-  return (
-    <form
-      className="card login"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        try {
-          await api("session", "POST", { key: e.target.elements.secret.value });
-          reload();
-        } catch {
-          setErr(true);
+function TripDetail({ trip, amap }) {
+  const [addresses, setAddresses] = useState({ start: "", end: "" });
+  const [failed, setFailed] = useState({ start: false, end: false });
+  const [track, setTrack] = useState(null);
+  const [trackError, setTrackError] = useState("");
+  const mapDiv = useRef(null);
+  const mapObj = useRef(null);
+  const startLat = trip.startPosition ? Number(trip.startPosition.lat) : null;
+  const startLon = trip.startPosition ? Number(trip.startPosition.lon) : null;
+  const endLat = trip.position ? Number(trip.position.lat) : null;
+  const endLon = trip.position ? Number(trip.position.lon) : null;
+  useEffect(() => {
+    let cancelled = false;
+    setAddresses({ start: "", end: "" });
+    setFailed({ start: false, end: false });
+    if ((startLat === null || startLon === null) || !amap || !amap.key) return;
+    loadAmap(amap)
+      .then((AMap) => {
+        const g = new AMap.Geocoder({ extensions: "base" });
+        g.getAddress([startLon, startLat], (status, result) => {
+          if (cancelled) return;
+          const text = status === "complete" && result?.regeocode?.formattedAddress;
+          if (text) setAddresses((a) => ({ ...a, start: text }));
+          else setFailed((f) => ({ ...f, start: true }));
+        });
+        if (endLat !== null && endLon !== null) {
+          g.getAddress([endLon, endLat], (status, result) => {
+            if (cancelled) return;
+            const text = status === "complete" && result?.regeocode?.formattedAddress;
+            if (text) setAddresses((a) => ({ ...a, end: text }));
+            else setFailed((f) => ({ ...f, end: true }));
+          });
         }
-      }}
-    >
-      <img src="/icon.svg" width="46" />
-      <h2>登录云·途锐</h2>
+      })
+      .catch(() => {
+        if (!cancelled) setFailed({ start: true, end: true });
+      });
+    return () => { cancelled = true; };
+  }, [startLat, startLon, endLat, endLon, amap && amap.key]);
+  useEffect(() => {
+    let cancelled = false;
+    setTrack(null);
+    setTrackError("");
+    api("trip/" + trip.start)
+      .then((detail) => { if (!cancelled) setTrack(detail.track || []); })
+      .catch(() => { if (!cancelled) setTrackError("行程轨迹加载失败"); });
+    return () => { cancelled = true; };
+  }, [trip.start]);
+  useEffect(() => {
+    if (!track || track.length < 2 || !mapDiv.current || !amap || !amap.key) return;
+    let cancelled = false;
+    loadAmap(amap)
+      .then((AMap) => {
+        if (cancelled || !mapDiv.current) return;
+        const path = track
+          .map((p) => [Number(p.lon), Number(p.lat)])
+          .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+        if (path.length < 2) return;
+        if (mapObj.current) mapObj.current.destroy();
+        const map = new AMap.Map(mapDiv.current, {
+          zoom: 15,
+          center: path[path.length - 1],
+          viewMode: "2D",
+        });
+        const line = new AMap.Polyline({
+          path,
+          strokeColor: "#14746c",
+          strokeWeight: 5,
+          showDir: true,
+        });
+        map.add(line);
+        map.add(new AMap.Marker({ position: path[0], title: "起点" }));
+        map.add(new AMap.Marker({ position: path[path.length - 1], title: "终点" }));
+        map.setFitView([line], false, [40, 40, 40, 40]);
+        mapObj.current = map;
+      })
+      .catch(() => { if (!cancelled) setTrackError("行程轨迹地图加载失败"); });
+    return () => {
+      cancelled = true;
+      if (mapObj.current) { mapObj.current.destroy(); mapObj.current = null; }
+    };
+  }, [track, amap && amap.key]);
+  const startText = trip.startPosition
+    ? addresses.start || (failed.start ? "地址暂不可用" : "正在获取起点地址…")
+    : "未记录起点位置";
+  const endText = trip.position
+    ? addresses.end || (failed.end ? "地址暂不可用" : "正在获取终点地址…")
+    : "未记录终点位置";
+  const num = (v, unit = "") => (v == null ? "—" : v + unit);
+  const tires = trip.tiresEnd || {};
+  const tireText = [["fl", "左前"], ["fr", "右前"], ["rl", "左后"], ["rr", "右后"]]
+    .filter(([k]) => tires[k] != null)
+    .map(([k, n]) => n + " " + tires[k]).join(" · ");
+  return (
+    <section className="trip-detail">
+      <h2>行程详情</h2>
+      <small>{date(trip.start)} — {date(trip.end).slice(-5)}</small>
+      <div className="trip-main">
+        <div><small>里程</small><b>{num(trip.km, " km")}</b></div>
+        <div><small>时长</small><b>{Math.ceil((trip.end - trip.start) / 60)} 分钟</b></div>
+        <div><small>平均速度</small><b>{num(trip.avgSpeedKmh, " km/h")}</b></div>
+        <div><small>最高采样车速</small><b>{num(trip.maxSpeedKmh, " km/h")}</b></div>
+      </div>
+      <h3>起终点</h3>
+      <p className="trip-address"><b>起点</b>{startText}</p>
+      <p className="trip-address"><b>终点</b>{endText}</p>
+      <h3>行程轨迹</h3>
+      {track === null ? (
+        <small>正在加载行程轨迹…</small>
+      ) : track.length < 2 ? (
+        <small>这次行程没有可用的定位轨迹点（旧数据或当时未定位）。</small>
+      ) : (
+        <div ref={mapDiv} className="trip-map" />
+      )}
+      {trackError && <small role="alert">{trackError}</small>}
+      <h3>燃油与续航</h3>
+      <p>油量 <b>{num(trip.fuelStartPct, "%")} → {num(trip.fuelEndPct, "%")}</b></p>
+      <p>本次消耗 <b>{trip.fuelUsedL == null ? "—" : "约 " + trip.fuelUsedL + " L"}</b></p>
+      <p>平均油耗 <b>{trip.avgL100 == null ? "—" : "约 " + trip.avgL100 + " L/100km"}</b></p>
+      <p>表显续航 <b>{num(trip.rangeStartKm)} → {num(trip.rangeEndKm)} km</b></p>
+      {trip.avgL100 == null && (
+        <small>本次里程不足 5 km，或油量/里程变化异常，不做 L/100km 推算。</small>
+      )}
+      <h3>温度与胎压</h3>
+      <p>车外温度 <b>{num(trip.outsideMinC)} – {num(trip.outsideMaxC)} °C</b></p>
+      <p>车内温度 <b>{num(trip.cabinMinC)} – {num(trip.cabinMaxC)} °C</b></p>
+      <p>机油最高 <b>{num(trip.oilMaxC, " °C")}</b></p>
+      <p>结束时胎压 <b>{tireText || "—"}</b>{tireText ? " bar" : ""}</p>
+      <h3>数据质量</h3>
+      <p>采样点 <b>{trip.samples} 个</b></p>
+      <p>最长采样间隔 <b>{num(trip.maxGapSec, " 秒")}</b></p>
+      <p>结束时门锁 <b>{trip.lockAtEnd === true ? "已上锁" : trip.lockAtEnd === false ? "未上锁" : "未知"}</b></p>
+      {trip.openWhileMoving > 0 && (
+        <p className="notice">行驶中有 {trip.openWhileMoving} 个采样点检测到门窗/后备箱开启。</p>
+      )}
+      <small>所有指标来自 5–30 秒的快照采样，是估算值；采样断开时里程、油耗和温度可能漏记。</small>
+    </section>
+  );
+}
+function b64uToBytes(value) {
+  const pad = "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+}
+function bytesToB64u(value) {
+  const bytes = new Uint8Array(value);
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function publicKeyOptions(options, operation) {
+  const key = { ...options, challenge: b64uToBytes(options.challenge) };
+  if (operation === "create") {
+    key.user = { ...options.user, id: b64uToBytes(options.user.id) };
+    key.excludeCredentials = (options.excludeCredentials || []).map((c) => ({
+      ...c,
+      id: b64uToBytes(c.id),
+    }));
+  } else {
+    key.allowCredentials = (options.allowCredentials || []).map((c) => ({
+      ...c,
+      id: b64uToBytes(c.id),
+    }));
+  }
+  return key;
+}
+function registrationCredentialJSON(cred) {
+  const r = cred.response;
+  return {
+    id: cred.id,
+    rawId: bytesToB64u(cred.rawId),
+    type: cred.type,
+    authenticatorAttachment: cred.authenticatorAttachment || undefined,
+    response: {
+      clientDataJSON: bytesToB64u(r.clientDataJSON),
+      attestationObject: bytesToB64u(r.attestationObject),
+      transports: r.getTransports ? r.getTransports() : [],
+    },
+  };
+}
+function authenticationCredentialJSON(cred) {
+  const r = cred.response;
+  const response = {
+    clientDataJSON: bytesToB64u(r.clientDataJSON),
+    authenticatorData: bytesToB64u(r.authenticatorData),
+    signature: bytesToB64u(r.signature),
+  };
+  if (r.userHandle) response.userHandle = bytesToB64u(r.userHandle);
+  return {
+    id: cred.id,
+    rawId: bytesToB64u(cred.rawId),
+    type: cred.type,
+    authenticatorAttachment: cred.authenticatorAttachment || undefined,
+    response,
+  };
+}
+function Login({ reload }) {
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [faceIdEnabled, setFaceIdEnabled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api("webauthn/status")
+      .then((v) => alive && setFaceIdEnabled(!!v.available))
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const showFaceId =
+    faceIdEnabled &&
+    "PublicKeyCredential" in window &&
+    !!navigator.credentials;
+  async function faceIdLogin() {
+    if (busy || !showFaceId) return;
+    setBusy("faceId");
+    setErr(null);
+    try {
+      const options = await api("webauthn/login/options", "POST");
+      const cred = await navigator.credentials.get({
+        publicKey: publicKeyOptions(options, "get"),
+      });
+      await api("webauthn/login/verify", "POST", authenticationCredentialJSON(cred));
+      await reload();
+    } catch (e) {
+      setErr({
+        source: "faceId",
+        message:
+          e.name === "NotAllowedError"
+            ? "Face ID 验证未完成或已取消，可改用密码登录。"
+            : "Face ID 登录失败，请改用密码登录。",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function passwordLogin(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy("password");
+    setErr(null);
+    try {
+      await api("session", "POST", { key: e.target.elements.secret.value });
+      await reload();
+    } catch {
+      setErr({
+        source: "password",
+        message: "无法登录，请检查访问密钥和连接。",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <main className="login-page">
+      <form
+        className="card login"
+        onSubmit={passwordLogin}
+        aria-busy={busy ? "true" : undefined}
+      >
+        <img
+          className="login-logo"
+          src="/icon.svg"
+          width="48"
+          height="48"
+          alt="大众 VW 标志"
+        />
+        <h1>登录云·途锐</h1>
+        <p className="login-lead">
+          {showFaceId
+            ? "使用车主访问密钥，或通过 Face ID 快速登录。"
+            : "请输入车主访问密钥，登录后查看车辆状态。"}
+        </p>
+        <label className="login-field" htmlFor="owner-secret">
+          <span>车主访问密钥</span>
+          <input
+            id="owner-secret"
+            name="secret"
+            type="password"
+            required
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            placeholder="请输入访问密钥"
+            aria-invalid={err?.source === "password" ? "true" : undefined}
+            aria-describedby={err ? "login-error" : undefined}
+            onChange={() => err && setErr(null)}
+          />
+        </label>
+        {err && (
+          <p className="login-error" id="login-error" role="alert">
+            <CircleAlert size={18} aria-hidden="true" />
+            <span>{err.message}</span>
+          </p>
+        )}
+        <button
+          className="primary login-submit"
+          type="submit"
+          disabled={!!busy}
+        >
+          {busy === "password" ? "登录中…" : "密码登录"}
+        </button>
+        {showFaceId && (
+          <>
+            <div className="login-divider" aria-hidden="true">
+              <span>or</span>
+            </div>
+            <button
+              className="login-faceid"
+              type="button"
+              disabled={!!busy}
+              onClick={faceIdLogin}
+            >
+              {busy === "faceId" ? (
+                <LoaderCircle className="spin" size={20} aria-hidden="true" />
+              ) : (
+                <ScanFace size={20} aria-hidden="true" />
+              )}
+              {busy === "faceId" ? "验证中…" : "Face ID 登录"}
+            </button>
+            <p className="login-faceid-hint">
+              无需输入访问密钥
+            </p>
+          </>
+        )}
+      </form>
+    </main>
+  );
+}
+function PasskeySettings() {
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const refresh = () =>
+    api("webauthn/status").then(setStatus).catch(() => setMessage("无法读取 Face ID 状态。"));
+  useEffect(() => { refresh(); }, []);
+  async function enroll() {
+    if (!navigator.credentials || !window.PublicKeyCredential) {
+      setMessage("此浏览器不支持 Face ID / 通行密钥。");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const options = await api("webauthn/register/options", "POST");
+      const cred = await navigator.credentials.create({
+        publicKey: publicKeyOptions(options, "create"),
+      });
+      await api("webauthn/register/verify", "POST", registrationCredentialJSON(cred));
+      await refresh();
+      setMessage("Face ID 登录已开启。下次登录可以点「用 Face ID 登录」。");
+    } catch (e) {
+      setMessage(
+        e.name === "NotAllowedError"
+          ? "Face ID 注册未完成或已取消。"
+          : "Face ID 注册失败，请重试或改用密码登录。"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!window.confirm("移除后只能用密码登录，确定移除 Face ID 登录吗？")) return;
+    setBusy(true);
+    try {
+      await api("webauthn/remove", "POST");
+      await refresh();
+      setMessage("已移除 Face ID 登录。");
+    } catch {
+      setMessage("移除失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!status) return null;
+  return (
+    <div className="passkey-settings">
+      <h3>Face ID 登录</h3>
+      <small>
+        {status.available
+          ? `已开启（已绑定 ${status.count} 个通行密钥）。`
+          : "尚未开启。"}
+      </small>
+      <button className="primary" type="button" disabled={busy} onClick={enroll}>
+        {busy ? "正在处理…" : status.available ? "添加 Face ID" : "开启 Face ID 登录"}
+      </button>
+      {status.available && (
+        <button className="record" type="button" disabled={busy} onClick={remove}>
+          移除 Face ID 登录
+        </button>
+      )}
+      {message && <small role="status">{message}</small>}
+      <small>使用本设备的 Face ID / 设备密码注册。启用后登录页会出现「用 Face ID 登录」。</small>
+    </div>
+  );
+}
+function PasswordForm() {
+  const formRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [good, setGood] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const values = e.currentTarget.elements;
+    if (values.next.value !== values.confirm.value) {
+      setGood(false);
+      setMessage("两次输入的新密码不一致。");
+      return;
+    }
+    setBusy(true);
+    setGood(false);
+    setMessage("");
+    try {
+      await api("password", "POST", {
+        current: values.current.value,
+        new: values.next.value,
+      });
+      formRef.current.reset();
+      setGood(true);
+      setMessage("登录密码已修改，其他设备上的登录已失效。");
+    } catch (err) {
+      setMessage(
+        err.message === "400"
+          ? "当前密码不正确，或新密码不符合要求。"
+          : err.message === "422"
+            ? "新密码至少需要 8 位。"
+            : "修改失败，请稍后重试。"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="password-form" ref={formRef} onSubmit={submit}>
+      <h3>修改登录密码</h3>
       <label>
-        车主访问密钥
+        当前密码
+        <input name="current" type="password" required autoComplete="current-password" />
+      </label>
+      <label>
+        新密码（至少 8 位）
+        <input name="next" type="password" required minLength={8} maxLength={256} autoComplete="new-password" />
+      </label>
+      <label>
+        确认新密码
+        <input name="confirm" type="password" required minLength={8} maxLength={256} autoComplete="new-password" />
+      </label>
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? "正在修改…" : "修改登录密码"}
+      </button>
+      {message && <small role="status" className={good ? "active" : "notice"}>{message}</small>}
+      <small>修改后，其他设备上的登录会失效；本设备保持登录。</small>
+    </form>
+  );
+}
+function TrendChart({ values, unit, color = "#14746c", label = "趋势图" }) {
+  const valid = values
+    .map((value, index) => (typeof value === "number" ? { value, index } : null))
+    .filter(Boolean);
+  if (valid.length < 2) return <div className="chart-empty">数据还不够，暂时画不出趋势</div>;
+  const w = 620, h = 150, left = 18, right = 18, top = 14, bottom = 20;
+  const min = Math.min(...valid.map((x) => x.value));
+  const max = Math.max(...valid.map((x) => x.value));
+  const span = max - min || 1;
+  const x = (i) => left + (i / (values.length - 1)) * (w - left - right);
+  const y = (v) => top + (1 - (v - min) / span) * (h - top - bottom);
+  const points = valid.map((p) => `${x(p.index).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
+  const area = `M ${x(valid[0].index).toFixed(1)} ${(h - bottom).toFixed(1)} L ${points.replace(/ /g, " L ")} L ${x(valid[valid.length - 1].index).toFixed(1)} ${(h - bottom).toFixed(1)} Z`;
+  return (
+    <svg className="trend" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
+      <line x1={left} y1={h - bottom} x2={w - right} y2={h - bottom} stroke="#d9e6e4" />
+      <path d={area} fill={color} opacity="0.1" />
+      <polyline points={points} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(valid[valid.length - 1].index)} cy={y(valid[valid.length - 1].value)} r="4" fill={color} />
+      <text x={left} y={top - 2} fill="#557078" fontSize="15">{max.toFixed(1)} {unit}</text>
+      <text x={left} y={h - 3} fill="#557078" fontSize="15">{min.toFixed(1)} {unit}</text>
+    </svg>
+  );
+}
+
+function Bars({ items, unit }) {
+  if (!items.length) return <div className="chart-empty">暂无数据</div>;
+  const max = Math.max(...items.map((x) => x.value), 1);
+  return (
+    <div className="bars" aria-label="柱状图">
+      {items.map((item) => (
+        <div className="bar" key={item.label + item.value}>
+          <b>{item.value.toFixed(1)}{unit}</b>
+          <span style={{ height: Math.max(4, (item.value / max) * 100) + "%" }} />
+          <small>{item.label}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FuelAnalytics({ data, trips }) {
+  if (!data) return (
+    <section><h2>用车分析</h2><div className="empty">正在分析…</div></section>
+  );
+  const events = data.events || [];
+  const summary = data.summary || {};
+  const series = data.series || [];
+  const monthly = [];
+  for (const trip of trips || []) {
+    const d = new Date(trip.start * 1000);
+    const key = (d.getMonth() + 1) + "月";
+    let row = monthly.find((x) => x.label === key);
+    if (!row) monthly.push((row = { label: key, value: 0 }));
+    row.value += trip.km;
+  }
+  const fills = events.map((e) => ({ label: shortDate(e.at), value: e.liters_est }));
+  const consumption = events.map((e) => e.avgL100);
+  return (
+    <section className="analysis">
+      <h2>用车分析</h2>
+      <small>根据车机上报的油量百分比、续航和里程估算；30 秒采样、油量 1% 分辨率，趋势仅供参考。</small>
+      <div className="kpi-grid">
+        <div><small>检测到加油</small><b>{summary.fills ?? 0}<em>次</em></b></div>
+        <div><small>累计加油</small><b>{(summary.totalLiters ?? 0).toFixed(1)}<em>L</em></b></div>
+        <div><small>平均油耗</small><b>{summary.avgL100 == null ? "—" : summary.avgL100.toFixed(1)}<em>L/100km</em></b></div>
+        <div><small>上次加油后</small><b>{summary.sinceFillKm == null ? "—" : summary.sinceFillKm.toFixed(1)}<em>km</em></b></div>
+      </div>
+      <h3>剩余油量变化</h3>
+      <TrendChart label="剩余油量变化" values={series.map((x) => x.fuelPct)} unit="%" />
+      <h3>表显续航变化</h3>
+      <TrendChart label="表显续航变化" values={series.map((x) => x.rangeKm)} unit="km" color="#4779a8" />
+      <h3>每箱油平均油耗 <small>L/100km · 逐次加油</small></h3>
+      {consumption.filter((v) => v != null).length ? (
+        <TrendChart label="每箱油平均油耗" values={consumption} unit="L/100km" color="#b37518" />
+      ) : (
+        <div className="chart-empty">{events.length ? "需要至少两段加油记录才能算区间油耗" : "还没检测到加油记录。检测到油量与续航同时明显上升后会自动记一笔。"}</div>
+      )}
+      <h3>每次加油量 <small>升</small></h3>
+      <Bars items={fills} unit="L" />
+      <h3>各月行驶里程 <small>km</small></h3>
+      <Bars items={monthly} unit="km" />
+      {events.length > 0 && (
+        <>
+          <h3>加油记录</h3>
+          <div className="fuel-events">
+            {events.slice().reverse().map((e) => (
+              <p key={e.at}>
+                <b>{date(e.at)}</b>
+                <span>{e.before_pct}% → {e.after_pct}% · 约 {e.liters_est} L</span>
+                {e.distanceKm != null && <small>上次加油后 {e.distanceKm} km · {e.avgL100 != null ? e.avgL100 + " L/100km" : "油耗样本不足"}</small>}
+              </p>
+            ))}
+          </div>
+        </>
+      )}
+      <small>油箱容量按 {data.tankCapacityL} L 估算；加油量 = 油量百分比差 × 容量。</small>
+    </section>
+  );
+}
+
+function TankCapacityForm({ value, reload }) {
+  const [capacity, setCapacity] = useState(value ?? 90);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    setCapacity(value ?? 90);
+  }, [value]);
+  async function submit(e) {
+    e.preventDefault();
+    const n = Number(capacity);
+    if (!Number.isFinite(n) || n < 30 || n > 200) {
+      setMessage("请输入 30–200 L 之间的油箱容量。");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api("tank-capacity", "POST", { capacityL: n });
+      await reload();
+      setMessage("油箱容量已保存，油耗估算会按新容量重算。");
+    } catch {
+      setMessage("保存失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="password-form tank-form" onSubmit={submit}>
+      <h3>油箱容量</h3>
+      <label>
+        油箱容量（L）· 默认 90
         <input
-          name="secret"
-          type="password"
+          type="number"
+          min={30}
+          max={200}
+          step={1}
+          value={capacity}
+          onChange={(e) => setCapacity(e.target.value)}
           required
-          autoComplete="current-password"
         />
       </label>
-      {err && <p role="alert">无法登录，请检查访问密钥和连接。</p>}
-      <button className="primary">进入云·途锐</button>
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? "正在保存…" : "保存油箱容量"}
+      </button>
+      {message && <small role="status">{message}</small>}
+      <small>用于把油量百分比换算为升，影响行程油耗和加油量估算。</small>
     </form>
   );
 }
@@ -492,22 +1218,67 @@ function App() {
       if (id === last.current) spin(false);
     }
   }
+  const signedIn = state !== null;
   useEffect(() => {
     reload();
-    const timer = setInterval(() => {
-      if (!document.hidden) reload();
-    }, 30000);
     const every = setInterval(() => tick((v) => v + 1), 1000);
+    let stopped = false;
+    let socket;
+    let retry;
+    let delay = 1000;
+
+    const connect = () => {
+      if (stopped || !signedIn) return;
+      const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(
+        scheme + "//" + window.location.host + "/api/live"
+      );
+      socket.onopen = () => {
+        delay = 1000;
+      };
+      socket.onmessage = (event) => {
+        let next;
+        try {
+          next = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        if (!next || !Array.isArray(next.history)) return;
+        set(next);
+        tick(0);
+        error(false);
+      };
+      socket.onclose = (event) => {
+        if (stopped) return;
+        if (event.code === 4401) {
+          set(null);
+          show(null);
+          return;
+        }
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 15000);
+      };
+    };
+
+    if (signedIn) connect();
+
     const focus = () => {
-      if (!document.hidden) reload();
+      if (document.hidden) return;
+      reload();
+      if (signedIn && (!socket || socket.readyState > 1)) {
+        clearTimeout(retry);
+        connect();
+      }
     };
     document.addEventListener("visibilitychange", focus);
     return () => {
-      clearInterval(timer);
+      stopped = true;
+      clearTimeout(retry);
       clearInterval(every);
       document.removeEventListener("visibilitychange", focus);
+      if (socket && socket.readyState < 2) socket.close();
     };
-  }, []);
+  }, [signedIn]);
   useEffect(() => {
     if (detail) dialog.current?.showModal();
     else dialog.current?.close();
@@ -517,8 +1288,33 @@ function App() {
     show(null);
     window.scrollTo(0, 0);
   };
+  async function openAlerts() {
+    show("alerts");
+    if (unreadAlerts > 0) {
+      try {
+        const seen = await api("alerts/seen", "POST");
+        set((prev) => (prev ? { ...prev, alertsSeenAt: seen.alertsSeenAt } : prev));
+      } catch {
+        // leave the badge until the next successful report
+      }
+    }
+  }
+  async function logout() {
+    try {
+      await api("session", "DELETE");
+      set(null);
+      show(null);
+      go(0);
+    } catch {
+      error(true);
+    }
+  }
   if (state === null) return <Login reload={() => reload()} />;
   const row = state?.history[0];
+  const unreadAlerts = (state?.alerts || []).filter(
+    (a) => a.time > (state?.alertsSeenAt || 0),
+  ).length;
+  const alertCount = unreadAlerts;
   const relay = state?.relay;
   const contacted = !fail && relay?.lastContact && state.now + clock - relay.lastContact <= 90;
   return (
@@ -531,14 +1327,27 @@ function App() {
             模拟数据
           </button>
         )}
-        <button
-          className="refresh"
-          disabled={busy}
-          onClick={() => reload()}
-          aria-label="刷新车况"
-        >
-          <RefreshCw size={19} className={busy ? "spin" : ""} />
-        </button>
+        <div className="header-actions">
+          <button
+            className="header-icon"
+            onClick={openAlerts}
+            aria-label={`离车提醒（${alertCount}）`}
+          >
+            <Bell size={19} />
+            {alertCount > 0 && (
+              <span className="count-badge">
+                {alertCount > 99 ? "99+" : alertCount}
+              </span>
+            )}
+          </button>
+          <button
+            className="header-icon"
+            onClick={logout}
+            aria-label="退出登录"
+          >
+            <LogOut size={19} />
+          </button>
+        </div>
       </header>
       {fail && (
         <div className="notice" role="alert">
@@ -567,30 +1376,21 @@ function App() {
                 stale={fail || !!relay?.failure}
                 controls={state.controls}
                 reload={reload}
+                amap={state.amap}
               />
             </div>}
-          {tab === 1 && <Records items={state.trips} mode="trips" />}
-          {tab === 2 && <Records items={state.alerts} mode="alerts" />}
+          {tab === 1 && <Records items={state.trips} mode="trips" open={show} />}
+          {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} />}
           {tab === 3 && (
             <section>
               <h2>云·途锐设置</h2>
-              <p>
-                数据来源 <b>{state.demo ? "本机模拟车辆" : "私有车辆采集端"}</b>
-              </p>
-              <p>
-                最近收到车况 <b>{relay?.lastSnapshot ? date(relay.lastSnapshot) : "尚未接收"}</b>
-              </p>
-              <p>采集端消息 <b>{fail ? "暂无法查询" : contacted ? "90 秒内收到" : "近期未收到"}</b></p>
-              {relay?.failure && <p>{reasons[relay.failure.reason]} <b>{date(relay.failure.received)}</b></p>}
-              <p>
-                最新采集 <b>{row ? date(row.captured) : "暂无数据"}</b>
-              </p>
-              <small>
-                每 30 秒查询云端。超过 90
-                秒无新数据标为离线，刷新不会唤醒车辆。门锁需要独立读数。
-              </small>
-              <Observation demo={state.demo} now={state.now} api={api} />
-              <Sources row={row} />
+              {!state.demo && (
+                <>
+                  <TankCapacityForm value={state.fuel?.tankCapacityL} reload={reload} />
+                  <PasswordForm />
+                  <PasskeySettings />
+                </>
+              )}
               {state.demo ? (
                 <>
                   <h3>
@@ -619,23 +1419,7 @@ function App() {
                     </button>
                   ))}
                 </>
-              ) : (
-                <button
-                  className="record"
-                  onClick={async () => {
-                    try {
-                      await api("session", "DELETE");
-                      set(null);
-                      nav(0);
-                    } catch {
-                      error(true);
-                    }
-                  }}
-                >
-                  <LogOut />
-                  退出登录
-                </button>
-              )}
+              ) : null}
               <h3>添加到主屏幕</h3>
               <small>
                 iPhone 请在 Safari
@@ -665,6 +1449,10 @@ function App() {
             </button>
             {detail === "history" ? (
               <Records mode="history" items={state.history} open={show} />
+            ) : detail === "alerts" ? (
+              <Records mode="alerts" items={state.alerts} />
+            ) : detail?.kind === "trip" ? (
+              <TripDetail trip={detail} amap={state.amap} />
             ) : (
               detail && (
                 <>
@@ -687,5 +1475,109 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("/sw.js");
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // 发布新版本后，新的 Service Worker 会 skipWaiting 并接管页面；
+  // 这里只重新加载一次，避免首次安装时无故刷新。
+  let controlled = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+
+  const checkForUpdate = (registration) =>
+    registration.update().catch(() => {});
+  navigator.serviceWorker
+    .register("/sw.js", { updateViaCache: "none" })
+    .then((registration) => {
+      checkForUpdate(registration);
+      window.setInterval(() => checkForUpdate(registration), 60_000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) checkForUpdate(registration);
+      });
+      window.addEventListener("online", () => checkForUpdate(registration));
+    })
+    .catch(() => {});
+}
+
+// Opt-in layout diagnostic for physical browsers (?layout=1). No effect normally.
+if (new URLSearchParams(window.location.search).has("layout")) {
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    if (!document.querySelector("main, form.login")) {
+      if (tries > 80) clearInterval(timer);
+      return;
+    }
+    clearInterval(timer);
+    setTimeout(() => {
+      if (document.getElementById("layoutdiag")) return;
+      const doc = document.documentElement;
+      const right = () => doc.scrollWidth;
+      const tryScroll = () => {
+        window.scrollTo(9999, window.scrollY);
+        const x = window.scrollX;
+        window.scrollTo(0, window.scrollY);
+        return x;
+      };
+      const guardedWidth = right();
+      const guardedMaxX = tryScroll();
+      const guard = document.createElement("style");
+      guard.textContent =
+        "html,body{overflow-x:visible!important;overscroll-behavior-x:auto!important}";
+      document.head.appendChild(guard);
+      const vw = doc.clientWidth;
+      const unguardedWidth = right();
+      const unguardedMaxX = tryScroll();
+      const bad = [...document.querySelectorAll("body *")]
+        .map((el) => ({ el, r: el.getBoundingClientRect(), cs: getComputedStyle(el) }))
+        .filter(({ el, r }) =>
+          r.width > 0 &&
+          (r.right > vw + 0.5 || r.left < -0.5 ||
+            el.scrollWidth > el.clientWidth + 1))
+        .sort((a, b) => b.r.right - a.r.right)
+        .slice(0, 16)
+        .map(({ el, r, cs }) => {
+          const cls = typeof el.className === "string" && el.className.trim()
+            ? "." + el.className.trim().split(/\s+/).join(".")
+            : "";
+          return el.tagName.toLowerCase() + cls + " L" + Math.round(r.left) + " R" +
+            Math.round(r.right) + " W" + Math.round(r.width) +
+            " sw" + el.scrollWidth + " cw" + el.clientWidth +
+            " box=" + cs.boxSizing + " pos=" + cs.position +
+            " pad=" + cs.paddingLeft + "/" + cs.paddingRight +
+            " mar=" + cs.marginLeft + "/" + cs.marginRight;
+        });
+      guard.remove();
+      const pre = document.createElement("pre");
+      pre.id = "layoutdiag";
+      pre.style.cssText =
+        "position:fixed;inset:0;z-index:999999;background:#fff;color:#000;" +
+        "font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;" +
+        "overflow:auto;padding:14px;padding-top:52px;margin:0;";
+      const vv = window.visualViewport;
+      const box = document.querySelector("main, form.login");
+      pre.textContent =
+        "布局诊断（去掉 ?layout=1 返回）\n" +
+        "innerWidth " + window.innerWidth +
+        " clientWidth " + doc.clientWidth +
+        " dpr " + window.devicePixelRatio + "\n" +
+        (vv ? "visualViewport width " + vv.width + " scale " + vv.scale +
+          " offsetLeft " + vv.offsetLeft + " height " + vv.height + "\n" : "") +
+        (box ? "layout box " + box.tagName + " width " + Math.round(box.getBoundingClientRect().width) +
+          " left " + Math.round(box.getBoundingClientRect().left) + "\n" : "") +
+        "guarded: scrollWidth " + guardedWidth + " maxScrollX " + guardedMaxX + "\n" +
+        "temporarily unguarded: scrollWidth " + unguardedWidth +
+        " maxScrollX " + unguardedMaxX + "\n" +
+        "overflowX " + getComputedStyle(doc).overflowX +
+        " bodyOverflowX " + getComputedStyle(document.body).overflowX + "\n\n" +
+        (bad.join("\n") || "(no element extends beyond viewport)");
+      document.body.appendChild(pre);
+    }, 80);
+  }, 250);
+}

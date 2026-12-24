@@ -1,5 +1,6 @@
 // Never store vehicle records or authenticated responses in the offline cache.
-const CACHE = "touareg-shell-v7";
+// stamp-sw.mjs writes a hash of this build into the marker after Vite runs.
+const CACHE = "touareg-shell-__BUILD_ID__";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {

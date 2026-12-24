@@ -511,3 +511,328 @@ def test_failure_feedback(client, status, reason):
         "/api/snapshots", headers=AUTH, json=sample(int(time.time()) + 1)
     ).is_success
     assert client.get("/api/dashboard").json()["relay"]["failure"] is None
+
+
+def test_probe_snapshot_driving_gps_is_kept_but_not_selected_as_parking(client):
+    now = int(time.time())
+    snap = sample(now)["snapshot"]
+    snap["position"] = {"lat": 31.2304, "lon": 121.4737}
+    assert (
+        client.post("/api/probe/snapshot", json={"snapshot": snap}, headers=AUTH)
+        .status_code
+        == 200
+    )
+    client.post("/api/session", json={"key": OWNER})
+    view = client.get("/api/dashboard").json()
+    assert view["parking"]["data"]["position"] == {
+        "lat": 31.2304,
+        "lon": 121.4737,
+        "label": "",
+    }
+
+    # The same location on a moving snapshot must never become a parking spot.
+    time.sleep(1.05)  # probe snapshot uses server receive-time as its primary key
+    moving = sample(now + 1)["snapshot"]
+    moving.update(parked=False, speedKmh=30)
+    moving["position"] = {"lat": 31.2, "lon": 121.4}
+    assert (
+        client.post("/api/probe/snapshot", json={"snapshot": moving}, headers=AUTH)
+        .status_code
+        == 200
+    )
+    view = client.get("/api/dashboard").json()
+    assert view["history"][0]["captured"] == now + 1
+    assert view["history"][0]["data"]["position"] == {
+        "lat": 31.2,
+        "lon": 121.4,
+        "label": "",
+    }
+    assert view["parking"]["captured"] == now
+
+
+def test_dashboard_amap_config_requires_login(tmp_path):
+    app = create_app(
+        False,
+        f"sqlite:///{tmp_path}/amap.db",
+        OWNER,
+        DEVICE,
+        "test-amap-key",
+        "test-amap-security",
+    )
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.get("/api/dashboard").status_code == 401
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        assert c.get("/api/dashboard").json()["amap"] == {
+            "key": "test-amap-key",
+            "securityCode": "test-amap-security",
+        }
+
+
+def test_amap_referrer_policy(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert page.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert client.get("/api/dashboard").headers["referrer-policy"] == "no-referrer"
+
+
+def test_live_websocket_is_owner_only(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect("/api/live"):
+            pass
+    assert exc.value.code == 4401
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    token = client.cookies.get("viewer")
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(
+            "/api/live",
+            headers={"Cookie": "viewer=" + token, "Origin": "https://evil.example"},
+        ):
+            pass
+    assert exc.value.code == 1008
+
+
+def test_live_websocket_replaces_polling_and_pushes_snapshot(client):
+    client.post("/api/session", json={"key": OWNER})
+    token = client.cookies.get("viewer")
+    with client.websocket_connect(
+        "/api/live", headers={"Cookie": "viewer=" + token}
+    ) as ws:
+        initial = ws.receive_json()
+        assert initial["history"] == []
+        t = int(time.time())
+        assert client.post(
+            "/api/snapshots", json=sample(t), headers=AUTH
+        ).is_success
+        pushed = ws.receive_json()
+        assert pushed["history"][0]["captured"] == t
+        assert pushed["parking"] is None
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+
+
+def test_change_password_persists_and_revokes_other_sessions(tmp_path):
+    url = f"sqlite:///{tmp_path}/password.db"
+    app = create_app(False, url, OWNER, DEVICE)
+    new = "new-owner-pass-123"
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        first_token = c.cookies.get("viewer")
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        assert c.cookies.get("viewer") != first_token
+        assert c.post(
+            "/api/password",
+            json={"current": "wrong", "new": new},
+        ).status_code == 400
+        assert c.post(
+            "/api/password",
+            json={"current": OWNER, "new": "short"},
+        ).status_code == 422
+        assert c.post(
+            "/api/password", json={"current": OWNER, "new": new}
+        ).is_success
+        # The current browser stays logged in, the other session is revoked.
+        assert c.get("/api/dashboard").is_success
+        assert c.get(
+            "/api/dashboard", headers={"Cookie": "viewer=" + first_token}
+        ).status_code == 401
+        assert c.post("/api/session", json={"key": OWNER}).status_code == 401
+        assert c.post("/api/session", json={"key": new}).is_success
+
+    # A fresh app instance reads the persisted hash, not the old env fallback.
+    app2 = create_app(False, url, OWNER, DEVICE)
+    with TestClient(app2, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).status_code == 401
+        assert c.post("/api/session", json={"key": new}).is_success
+
+
+def test_webauthn_register_login_and_remove(tmp_path, monkeypatch):
+    import base64
+    import json
+    from types import SimpleNamespace
+
+    def b64u(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+
+    def client_data(challenge):
+        return b64u(
+            json.dumps(
+                {
+                    "challenge": challenge,
+                    "origin": "https://testserver",
+                    "type": "webauthn.get",
+                }
+            ).encode()
+        )
+
+    app = create_app(
+        False,
+        f"sqlite:///{tmp_path}/passkey.db",
+        OWNER,
+        DEVICE,
+        public_origin="https://testserver",
+    )
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.get("/api/webauthn/status").json() == {
+            "available": False,
+            "count": 0,
+        }
+        assert c.post("/api/webauthn/register/options").status_code == 401
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+
+        options = c.post("/api/webauthn/register/options").json()
+        assert options["rp"]["id"] == "testserver"
+        assert options["challenge"]
+
+        def fake_verify_registration(**kwargs):
+            assert kwargs["require_user_verification"] is True
+            return SimpleNamespace(
+                credential_id=b"cred-one",
+                credential_public_key=b"public-key-bytes",
+                sign_count=0,
+            )
+
+        monkeypatch.setattr(
+            "backend.main.verify_registration_response", fake_verify_registration
+        )
+        assert c.post(
+            "/api/webauthn/register/verify",
+            json={
+                "id": b64u(b"cred-one"),
+                "rawId": b64u(b"cred-one"),
+                "type": "public-key",
+                "response": {"clientDataJSON": client_data(options["challenge"])},
+            },
+        ).is_success
+        assert c.get("/api/webauthn/status").json()["available"] is True
+
+        c.post("/api/session", json={"key": OWNER})
+        opts = c.post("/api/webauthn/login/options").json()
+        assert opts["allowCredentials"][0]["id"] == b64u(b"cred-one")
+        assert opts["userVerification"] == "required"
+
+        def fake_verify_authentication(**kwargs):
+            assert kwargs["credential_public_key"] == b"public-key-bytes"
+            assert kwargs["require_user_verification"] is True
+            return SimpleNamespace(new_sign_count=1)
+
+        monkeypatch.setattr(
+            "backend.main.verify_authentication_response", fake_verify_authentication
+        )
+        c.delete("/api/session")
+        assert c.get("/api/dashboard").status_code == 401
+        assert c.post(
+            "/api/webauthn/login/verify",
+            json={
+                "id": b64u(b"cred-one"),
+                "rawId": b64u(b"cred-one"),
+                "type": "public-key",
+                "response": {
+                    "clientDataJSON": client_data(opts["challenge"]),
+                    "authenticatorData": "AA",
+                    "signature": "AA",
+                },
+            },
+        ).is_success
+        assert c.get("/api/dashboard").is_success
+        assert c.post("/api/webauthn/remove").is_success
+        assert c.get("/api/webauthn/status").json()["available"] is False
+
+
+def test_trip_details_include_speed_fuel_and_samples(client):
+    now = int(time.time())
+    c = client
+    c.post("/api/session", json={"key": OWNER})
+    posts = [
+        sample(now - 600, parked=True, speedKmh=0, odoKm=1000, fuelPct=30, rangeKm=300, outsideTempC=10),
+        sample(now - 570, parked=False, speedKmh=30, odoKm=1001, fuelPct=30, rangeKm=298, outsideTempC=11),
+        sample(now - 540, parked=False, speedKmh=40, odoKm=1003, fuelPct=29, rangeKm=290, outsideTempC=12),
+        sample(now - 510, parked=True, speedKmh=0, odoKm=1004, fuelPct=29, rangeKm=285, outsideTempC=11),
+    ]
+    positions = [(121.0, 37.0), (121.01, 37.01), (121.02, 37.02), (121.03, 37.03)]
+    for p, (lon, lat) in zip(posts, positions):
+        p["position"] = {"lat": lat, "lon": lon}
+        assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
+    t = c.get("/api/dashboard").json()["trips"][0]
+    assert t["km"] == 3.0 and t["samples"] == 3
+    assert t["maxSpeedKmh"] == 40
+    assert t["avgSpeedKmh"] == 180.0
+    assert t["fuelStartPct"] == 30 and t["fuelEndPct"] == 29
+    assert t["fuelUsedPct"] == 1.0 and t["fuelUsedL"] == 0.9
+    assert t["avgL100"] is None  # too short for a reliable L/100km estimate
+    assert t["outsideMinC"] == 11 and t["outsideMaxC"] == 12
+    assert t["maxGapSec"] == 30
+    detail = c.get(f"/api/trip/{t['start']}").json()
+    assert detail["start"] == t["start"]
+    assert len(detail["track"]) == 4
+
+
+def test_fuel_events_are_detected_and_aggregated(client):
+    now = int(time.time())
+    c = client
+    feeds = [
+        (now - 7200, 20, 120, 100),
+        (now - 3600, 50, 300, 400),
+        (now - 1800, 20, 120, 500),
+        (now - 60, 80, 600, 900),
+    ]
+    for index, (ts, fuel, rng, odo) in enumerate(feeds):
+        p = sample(ts, fuelPct=fuel, rangeKm=rng, odoKm=odo)
+        if index == len(feeds) - 1:
+            p["snapshot"].update(parked=False, speedKmh=30)
+        assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
+    c.post("/api/session", json={"key": OWNER})
+    data = c.get("/api/dashboard").json()["fuel"]
+    assert [e["at"] for e in data["events"]] == [now - 3600, now - 60]
+    assert data["events"][0]["before_pct"] == 20
+    assert data["events"][0]["after_pct"] == 50
+    assert data["events"][0]["liters_est"] == 27.0
+    assert data["events"][1]["distanceKm"] == 500.0
+    assert data["events"][1]["avgL100"] == 10.8
+    assert data["summary"]["fills"] == 2
+    assert data["summary"]["totalLiters"] == 81.0
+    assert data["summary"]["avgL100"] == 10.8
+    assert data["summary"]["sinceFillKm"] == 0.0
+    assert data["tankCapacityL"] == 90.0
+    assert data["series"]
+
+
+def test_alerts_seen_and_tank_capacity_settings(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    assert client.post(
+        "/api/snapshots",
+        json=sample(now, windowsOpen=True),
+        headers=AUTH,
+    ).is_success
+    view = client.get("/api/dashboard").json()
+    assert view["alerts"] and view["alertsSeenAt"] == 0
+    assert view["fuel"]["tankCapacityL"] == 90.0
+    assert client.post("/api/alerts/seen").is_success
+    assert client.get("/api/dashboard").json()["alertsSeenAt"] >= now
+    assert client.post("/api/tank-capacity", json={"capacityL": 80}).is_success
+    assert client.get("/api/dashboard").json()["fuel"]["tankCapacityL"] == 80.0
+    assert client.post("/api/tank-capacity", json={"capacityL": 5}).status_code == 422
+
+
+def test_pwa_shell_cache_policy(tmp_path):
+    from fastapi import FastAPI
+    from backend.main import CloudStaticFiles
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index-abc123.js").write_text("asset")
+    (tmp_path / "index.html").write_text("shell")
+    (tmp_path / "sw.js").write_text("worker")
+    (tmp_path / "manifest.webmanifest").write_text("{}")
+    app = FastAPI()
+    app.mount("/", CloudStaticFiles(directory=tmp_path, html=True))
+    with TestClient(app) as c:
+        assert c.get("/").headers["cache-control"] == "no-cache"
+        assert c.get("/index.html").headers["cache-control"] == "no-cache"
+        assert c.get("/sw.js").headers["cache-control"] == "no-cache"
+        assert c.get("/manifest.webmanifest").headers["cache-control"] == "no-cache"
+        assert (
+            c.get("/assets/index-abc123.js").headers["cache-control"]
+            == "public, max-age=31536000, immutable"
+        )

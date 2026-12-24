@@ -9,7 +9,7 @@
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt pytest
-(cd frontend && npm ci && npm run build)
+(cd frontend && npm ci && npm test && npm run build)
 .venv/bin/python -m pytest -q tests
 DEMO=1 .venv/bin/python -m uvicorn backend.main:app --factory --host 127.0.0.1 --port 8787 --no-access-log
 ```
@@ -33,9 +33,15 @@ docker compose ps
 ```
 
 2. 使用现有 HTTPS 反向代理将独立域名转发至 127.0.0.1:8787，限制请求大小和访问频率，关闭 /api/ 缓存和请求体日志。PostgreSQL 仅在 Compose 内网运行。不要把车机的 6001 或 8080 暴露到公网。Docker 默认单进程，登录会话保存在服务进程中，重启或 24 小时后需重新登录。
-3. 浏览器打开 HTTPS 域名，用 OWNER_KEY 登录。手机可添加到主屏幕。PWA 离线只缓存静态界面。点击停车位置会把对应坐标和位置标签传给 Apple 地图。
-   OWNER_KEY 允许改为车主自定义的密码（非空且不能与 DEVICE_KEY 相同）；使用短密码时必须保留反向代理的登录限速，避免公开域名和密码。
+3. 浏览器打开 HTTPS 域名，用 OWNER_KEY 登录。手机可添加到主屏幕。PWA 离线只缓存静态界面。
+   登录后在「设置 → 修改登录密码」可改密码（至少 8 位，PBKDF2 哈希存 settings 表，重启后仍有效）；修改后保留本设备登录、撤销其他会话。OWNER_KEY 只作为首次/未设置密码时的初始密码；忘记密码需在 db 里清除 settings 的 owner_password 行后重启回退，或直接更新该行哈希。使用短密码时必须保留反向代理登录限速。
 4. 将 DEVICE_KEY 单独配置在采集设备上。车主密钥和数据库密码只用于各自用途。设备写入接口不能用来读取车辆数据。
+
+### PWA 自动更新
+
+`npm run build` 会给 `dist/sw.js` 写入基于构建产物内容哈希的缓存版本，版本号不需要手工维护。`sw.js`、`index.html` 和 `manifest.webmanifest` 返回 `no-cache`，带哈希的静态资源长期缓存。
+
+已打开的页面启动时、每 60 秒、恢复可见或重新联网时会检查 `sw.js`。发现新版本后新的 Service Worker 立即接管并清理旧缓存，页面自动刷新一次；首次安装 Service Worker 不会触发刷新。发布新版本只需重新构建并替换镜像中的 `frontend/dist`，无需手动清缓存。
 
 ## 采集端
 
@@ -58,9 +64,12 @@ docker compose ps
 
 - POST /api/snapshots 使用 Authorization: Bearer DEVICE_KEY，JSON 包含 captured（Unix 秒）、snapshot（车况对象）和可选的 position（lat、lon、label）。相同采集秒返回 409。超过 24 小时或未来超过 5 秒的记录拒绝。停车位置仅在采集端明确提供且车辆报告已停车时保存，内置 Python 采集端不读取 GPS。
 - POST /api/session 使用 JSON 字段 key 登录。GET /api/dashboard 读取车况。DELETE /api/session 退出。地址栏中不要放密钥。
+- **修改密码**：`POST /api/password`（需登录 cookie）JSON `{current,new}`；验证当前密码后写 PBKDF2 哈希到 `settings` 表，保留当前会话、清掉其他 token。新密码至少 8 位。
+- **实时连接（2026-12-24）**：登录 cookie 鉴权后 `wss://<域名>/api/live` 连接即收到完整 dashboard JSON；每次 `POST /api/snapshots`、`/api/probe/snapshot`、失败上报或演示切换成功后，服务端立即向所有已认证连接广播。只有登录后可连；带 Origin 的浏览器连接会校验与 Host 同源。客户端断线按 1s→15s 退避重连，`visibilitychange` 时兜底刷新；收到 4401 回登录页。Nginx 的 `/api/live` 需 `proxy_http_version 1.1` + Upgrade/Connection，`proxy_read_timeout` 75s（已配置）。服务依赖加 `websockets==15.0.1`。
+- **停车位置**：车机端 `CloudSense` 通过原车 GNSS 取经纬度，只会把有效位置随 `parked=true` 的快照写入 `Snapshot.position`。服务端 `Snapshot.clean()` 只在 parked=true 时保留；`/api/probe/snapshot` 因此会直接保存自动上报的位置。浏览器不提供手工定位按钮。dashboard.parking 返回最新一条带位置的历史，点击卡片打开 Apple 地图。
 - dashValid、airOpeningsKnown、trunkKnown 分别控制遥测、门窗、后备箱有效性。无数据、无效哨兵值和未提供的门锁状态显示未知。车窗和车门只提供分组值。只有已核验的数据源才应同时提供 lockKnown=true 和布尔 locked，本车尚未验证该信号。
-- 车况按采集时间排序。90 秒内只代表近期采集，不能证明当前点火状态。前端每 30 秒查询云端。没有上报时无法确认离车后的变化。
-- 每次新上报清理超过 30 天的记录。仪表板从 30 天内最近 4320 个采样计算，展示 60 条快照、最多 50 条行程和 50 条提醒。采样相隔超过 5 分钟的行程不合并。提醒为应用内历史事件，暂不含系统推送。
+- 车况按采集时间排序。90 秒内只代表近期采集，不能证明当前点火状态。前端登录后连接同源 WebSocket `/api/live` 接收实时车况（断线自动重连，页面可见时兜底刷新）。没有上报时无法确认离车后的变化。
+- 每次新上报清理超过 30 天的记录。仪表板从 30 天内最近 8640 个采样计算（CloudSense 行车 5 秒/停车 30 秒上报），展示 60 条快照、最多 50 条行程和 50 条提醒。采样相隔超过 5 分钟的行程不合并。提醒为应用内历史事件，暂不含系统推送。
 
 ## 实车接入路线
 
@@ -241,3 +250,15 @@ nginx 配置并重建网络栈；生产正式采集仍需走 HTTPS。探针心�
 车主已运行接口检查与离线导出，二者均在请求阶段超时。两者共用同一个 touareg.local:6001/snapshot 地址，未取得有效快照。这只验证了当时的访问方式未成功。该名称由本项目的 mDNS 服务提供，商业改装不一定提供相同服务。超时与云端登录、T-Box 或车辆外网能力无直接关系。
 
 停车保持无线 CarPlay 连接，用同一台 iPhone 的 Safari 先打开 [默认车况服务首页](http://10.174.189.1:6001/)，再对照 [默认控制台首页](http://10.174.189.1:8080/)。只观察页面或错误，无需口令或操作。地址来自 [项目车况文档](../docs/09-Siri与家庭控车.md)，本车实际地址尚未确认。若两者均不可达，先向改装店确认是否有受支持的只读车况接口和相应地址，不据此推断主机被锁或直接刷机。
+
+
+## Face ID / 通行密钥登录（WebAuthn）
+
+登录后在「设置 → Face ID 登录」点「开启 Face ID 登录」，用当前手机的 Face ID / 设备密码注册一个
+WebAuthn credential（服务器验证并保存 credential_id、公钥、sign_count；私钥只在系统钥匙串/设备）。
+登录页随后出现「用 Face ID 登录」按钮：输入不带密码，navigator.credentials.get → 服务端校验
+签名与 challenge → 建立同样的 viewer 会话。可添加多个 credential，移除则删掉全部。
+WebAuthn 依赖 HTTPS + 正确 RP ID/origin：`PUBLIC_ORIGIN` 默认 `https://mytouareg.ishere.cn`，其
+hostname 作为 RP ID；本地测试用 `PUBLIC_ORIGIN=http://localhost:8799`。依赖 `webauthn==3.1.0`
+（py_webauthn），challenge 内存保存 5 分钟，一次性消费；user_verification 强制 required。
+密码登录始终保留为回退。

@@ -1,5 +1,8 @@
 """Single-vehicle read-only cloud, with isolated loopback demonstration mode."""
 
+import asyncio
+import hashlib
+import json
 import os
 import secrets
 import time
@@ -7,8 +10,10 @@ from threading import Lock
 from typing import Literal
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import (
@@ -17,6 +22,8 @@ from sqlalchemy import (
     Integer,
     BigInteger,
     Boolean,
+    Float,
+    LargeBinary,
     Column,
     MetaData,
     Table,
@@ -26,11 +33,50 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from webauthn import (
+    base64url_to_bytes,
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import (
+    AttestationConveyancePreference,
+    AuthenticatorAttachment,
+    AuthenticatorSelectionCriteria,
+    PublicKeyCredentialDescriptor,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .observation import ParkingInterval, analyze
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class CloudStaticFiles(StaticFiles):
+    """Keep the PWA shell revalidated while hashed assets stay immutable."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        request_path = scope.get("path", "")
+        if response.status_code in (200, 304):
+            if request_path in (
+                "/",
+                "/index.html",
+                "/sw.js",
+                "/manifest.webmanifest",
+            ):
+                response.headers["Cache-Control"] = "no-cache"
+            elif request_path.startswith("/assets/"):
+                response.headers["Cache-Control"] = (
+                    "public, max-age=31536000, immutable"
+                )
+        return response
+
+
 DB = MetaData()
 snapshots = Table(
     "snapshots",
@@ -59,6 +105,35 @@ probe_beats = Table(
 )
 
 
+settings = Table(
+    "settings",
+    DB,
+    Column("key", String(40), primary_key=True),
+    Column("value", String(500), nullable=False),
+)
+
+
+passkeys = Table(
+    "passkeys",
+    DB,
+    Column("credential_id", LargeBinary, primary_key=True),
+    Column("public_key", LargeBinary, nullable=False),
+    Column("sign_count", Integer, nullable=False),
+    Column("created", BigInteger, nullable=False),
+)
+
+
+fuel_events = Table(
+    "fuel_events",
+    DB,
+    Column("at", BigInteger, primary_key=True),
+    Column("before_pct", Float, nullable=False),
+    Column("after_pct", Float, nullable=False),
+    Column("liters_est", Float, nullable=False),
+    Column("odo_km", Float),
+)
+
+
 class CollectionFailure(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     attempted: int
@@ -74,6 +149,17 @@ class Position(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     label: str = Field(default="", max_length=80)
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current: str = Field(min_length=1, max_length=256)
+    new: str = Field(min_length=8, max_length=256)
+
+
+class TankCapacity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    capacityL: float = Field(ge=30, le=200)
 
 
 class Snapshot(BaseModel):
@@ -97,6 +183,7 @@ class Snapshot(BaseModel):
     outsideTempC: float | None = None
     oilTempC: float | None = None
     tires: dict[str, float | None] = Field(default_factory=dict)
+    position: Position | None = None
 
     def clean(self):
         def valid(v, low, high):
@@ -126,6 +213,8 @@ class Snapshot(BaseModel):
             data[k] = valid(getattr(self, k), *bounds)
         if data["speedKmh"] is None or (data["parked"] and data["speedKmh"] > 0):
             data["parked"] = None
+        if self.position is not None:
+            data["position"] = self.position.model_dump()
         return data
 
 
@@ -196,29 +285,163 @@ def seed(conn, now):
     conn.execute(snapshots.insert(), data)
 
 
-def trips(rows):
+TANK_CAPACITY_L = 90.0
+
+
+def _number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def trip_metrics(segment, tank_capacity=TANK_CAPACITY_L):
+    """Measurements only over rows belonging to one completed trip."""
+    first, last = segment[0], segment[-1]
+    data = [row["data"] for row in segment]
+    km = round(last["data"]["odoKm"] - first["data"]["odoKm"], 1)
+    seconds = last["captured"] - first["captured"]
+    speeds = [v for v in (x.get("speedKmh") for x in data) if _number(v) is not None]
+    fuel_start = _number(first["data"].get("fuelPct"))
+    fuel_end = _number(last["data"].get("fuelPct"))
+    fuel_used_pct = None
+    if fuel_start is not None and fuel_end is not None and fuel_end <= fuel_start:
+        fuel_used_pct = round(fuel_start - fuel_end, 1)
+    fuel_used_l = None
+    l100 = None
+    if fuel_used_pct is not None and 0 < fuel_used_pct <= 30:
+        fuel_used_l = round(fuel_used_pct / 100 * tank_capacity, 1)
+        if km >= 5:
+            candidate = round(fuel_used_l / km * 100, 1)
+            if 1 <= candidate <= 50:
+                l100 = candidate
+
+    def numbers(key):
+        return [v for v in (x.get(key) for x in data) if _number(v) is not None]
+
+    outside = numbers("outsideTempC")
+    cabin = numbers("cabinTempC")
+    oil = numbers("oilTempC")
+    gaps = [b["captured"] - a["captured"] for a, b in zip(segment, segment[1:])]
+    open_while_moving = sum(
+        1
+        for x in data
+        if (x.get("speedKmh") or 0) > 0
+        and any(x.get(k) is True for k in ("doorsOpen", "windowsOpen", "roofOpen", "trunkOpen"))
+    )
+    return dict(
+        durationSec=seconds,
+        avgSpeedKmh=(round(km / (seconds / 3600), 1) if seconds > 0 and km > 0 else None),
+        maxSpeedKmh=(round(max(speeds), 1) if speeds else None),
+        fuelStartPct=fuel_start,
+        fuelEndPct=fuel_end,
+        fuelUsedPct=fuel_used_pct,
+        fuelUsedL=fuel_used_l,
+        avgL100=l100,
+        rangeStartKm=_number(first["data"].get("rangeKm")),
+        rangeEndKm=_number(last["data"].get("rangeKm")),
+        outsideMinC=(min(outside) if outside else None),
+        outsideMaxC=(max(outside) if outside else None),
+        cabinMinC=(min(cabin) if cabin else None),
+        cabinMaxC=(max(cabin) if cabin else None),
+        oilMaxC=(max(oil) if oil else None),
+        tiresEnd=last["data"].get("tires"),
+        lockAtEnd=last["data"].get("locked"),
+        samples=len(segment),
+        maxGapSec=(max(gaps) if gaps else 0),
+        openWhileMoving=open_while_moving,
+        startOdoKm=first["data"].get("odoKm"),
+        endOdoKm=last["data"].get("odoKm"),
+    )
+
+
+def trip_track(segment, start_position):
+    track = []
+    if start_position:
+        track.append(
+            dict(
+                t=segment[0]["captured"],
+                lat=start_position.get("lat"),
+                lon=start_position.get("lon"),
+            )
+        )
+    for index, row in enumerate(segment):
+        position = row["data"].get("position")
+        if not position:
+            continue
+        if track and track[-1].get("lat") == position.get("lat") and track[-1].get("lon") == position.get("lon"):
+            continue
+        track.append(
+            dict(t=row["captured"], lat=position.get("lat"), lon=position.get("lon"))
+        )
+    if len(track) == 1 and segment[-1]["data"].get("position"):
+        end = segment[-1]["data"]["position"]
+        if track[0].get("lat") != end.get("lat") or track[0].get("lon") != end.get("lon"):
+            track.append(dict(t=segment[-1]["captured"], lat=end.get("lat"), lon=end.get("lon")))
+    return track
+
+
+def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False):
     """Estimate trips only from contiguous movement with an observed parking event."""
-    result, start, prev = [], None, None
-    for row in reversed(rows):
+    ordered = list(reversed(rows))
+    result, start_index, prev_t = [], None, None
+    last_position = None
+    for index, row in enumerate(ordered):
         t, data = row["captured"], row["data"]
-        if prev is not None and t - prev > 300:
-            start = None
-        prev = t
-        if (data["speedKmh"] or 0) > 0 and not start:
-            start = row
-        if data["parked"] is True and start:
-            a, b = start["data"]["odoKm"], data["odoKm"]
-            if t > start["captured"] and a is not None and b is not None and b > a:
-                result.append(
+        if prev_t is not None and t - prev_t > 300:
+            start_index = None
+        prev_t = t
+        if (data["speedKmh"] or 0) > 0 and start_index is None:
+            start_index = index
+        if data["parked"] is True and start_index is not None:
+            a, b = ordered[start_index]["data"]["odoKm"], data["odoKm"]
+            if t > ordered[start_index]["captured"] and a is not None and b is not None and b > a:
+                segment = ordered[start_index : index + 1]
+                item = dict(
+                    start=ordered[start_index]["captured"],
+                    end=t,
+                    km=round(b - a, 1),
+                    position=data.get("position"),
+                    startPosition=(dict(last_position) if last_position else None),
+                )
+                item.update(trip_metrics(segment, tank_capacity))
+                if with_track:
+                    item["track"] = trip_track(segment, item.get("startPosition"))
+                result.append(item)
+            start_index = None
+        if data.get("position"):
+            last_position = data["position"]
+    return result[::-1]
+
+
+def detect_fuel_events(rows):
+    """Find sustained tank level + range jumps at a parked snapshot."""
+    ordered = list(reversed(rows))
+    found = []
+    previous = None
+    for row in ordered:
+        data = row["data"]
+        fuel = _number(data.get("fuelPct"))
+        if fuel is None:
+            continue
+        if previous is not None:
+            before, before_range = previous
+            rng = _number(data.get("rangeKm"))
+            rise = fuel - before
+            if (
+                rise >= 5
+                and rng is not None
+                and _number(before_range) is not None
+                and rng - before_range >= 10
+            ):
+                found.append(
                     dict(
-                        start=start["captured"],
-                        end=t,
-                        km=round(b - a, 1),
-                        position=data.get("position"),
+                        at=row["captured"],
+                        before_pct=round(before, 1),
+                        after_pct=round(fuel, 1),
+                        liters_est=round(rise / 100 * TANK_CAPACITY_L, 1),
+                        odo_km=_number(data.get("odoKm")),
                     )
                 )
-            start = None
-    return result[::-1]
+        previous = (fuel, data.get("rangeKm"))
+    return found
 
 
 class Simulation(BaseModel):
@@ -247,7 +470,7 @@ class Login(BaseModel):
     key: str = Field(min_length=1, max_length=256)
 
 
-def create_app(demo=False, url=None, owner="", device=""):
+def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_security_code="", public_origin=""):
     if not demo and (not owner or len(device) < 32 or owner == device):
         raise RuntimeError(
             "Configure a non-empty OWNER_KEY and a distinct 32+ character DEVICE_KEY"
@@ -255,9 +478,112 @@ def create_app(demo=False, url=None, owner="", device=""):
     engine = create_engine(url or "sqlite://", pool_pre_ping=True)
     sessions = {}
     demo_db = MetaData()
+    live_clients = {}
+    live_tasks = set()
+    live_loop = None
+
+    def read_setting(name, default=None):
+        with engine.connect() as conn:
+            value = conn.scalar(
+                select(settings.c.value).where(settings.c.key == name)
+            )
+        return default if value is None else value
+
+    def write_setting(name, value):
+        with engine.begin() as conn:
+            conn.execute(delete(settings).where(settings.c.key == name))
+            conn.execute(settings.insert().values(key=name, value=str(value)))
+
+    def tank_capacity():
+        try:
+            value = float(read_setting("tank_capacity_l", TANK_CAPACITY_L))
+            if 30 <= value <= 200:
+                return value
+        except (TypeError, ValueError):
+            pass
+        return TANK_CAPACITY_L
+
+    def stored_password_hash():
+        with engine.connect() as conn:
+            return conn.scalar(
+                select(settings.c.value).where(settings.c.key == "owner_password")
+            )
+
+    def password_matches(candidate):
+        stored = stored_password_hash()
+        if stored is None:
+            return secrets.compare_digest(owner.encode(), candidate.encode())
+        try:
+            scheme, rounds, salt, digest = stored.split("$")
+            if scheme != "pbkdf2_sha256":
+                return False
+            actual = hashlib.pbkdf2_hmac(
+                "sha256", candidate.encode(), bytes.fromhex(salt), int(rounds)
+            ).hex()
+            return secrets.compare_digest(actual, digest)
+        except (ValueError, TypeError):
+            return False
+
+    def encode_password(password):
+        salt = secrets.token_bytes(16)
+        rounds = 210_000
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode(), salt, rounds
+        ).hex()
+        return f"pbkdf2_sha256${rounds}${salt.hex()}${digest}"
+
+    public_origin = (
+        public_origin
+        or os.getenv("PUBLIC_ORIGIN", "")
+        or "https://mytouareg.ishere.cn"
+    ).rstrip("/")
+    rp_id = urlparse(public_origin).hostname or "localhost"
+    webauthn_challenges = {}
+
+    def passkey_rows():
+        with engine.connect() as conn:
+            return (
+                conn.execute(select(passkeys).order_by(passkeys.c.created.desc()))
+                .mappings()
+                .all()
+            )
+
+    def remember_challenge(challenge, kind):
+        now = time.time()
+        for key, (_, expires) in list(webauthn_challenges.items()):
+            if expires <= now:
+                webauthn_challenges.pop(key, None)
+        webauthn_challenges[challenge] = (kind, now + 300)
+        while len(webauthn_challenges) > 200:
+            webauthn_challenges.pop(next(iter(webauthn_challenges)), None)
+
+    def consume_challenge(credential, kind):
+        try:
+            raw = credential["response"]["clientDataJSON"]
+            client = json.loads(base64url_to_bytes(raw))
+            challenge = client["challenge"]
+            entry = webauthn_challenges.get(challenge)
+            if entry is None or entry[0] != kind or entry[1] <= time.time():
+                raise ValueError
+            webauthn_challenges.pop(challenge, None)
+            return challenge
+        except Exception:
+            raise HTTPException(400, "WebAuthn challenge invalid or expired") from None
+
+    def create_session(response):
+        for token, expiry in list(sessions.items()):
+            if expiry <= time.time():
+                sessions.pop(token, None)
+        token = secrets.token_urlsafe(32)
+        sessions[token] = time.time() + DAY
+        response.set_cookie(
+            "viewer", token, secure=True, httponly=True, samesite="strict", max_age=DAY
+        )
 
     @asynccontextmanager
     async def lifespan(app):
+        nonlocal live_loop
+        live_loop = asyncio.get_running_loop()
         DB.create_all(engine)
         if demo:
             demo_db.create_all(engine)
@@ -265,6 +591,7 @@ def create_app(demo=False, url=None, owner="", device=""):
             if demo and not conn.scalar(select(snapshots.c.captured).limit(1)):
                 seed(conn, int(time.time()))
         yield
+        live_clients.clear()
         engine.dispose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -279,7 +606,11 @@ def create_app(demo=False, url=None, owner="", device=""):
         res = await call_next(req)
         if req.url.path.startswith("/api/"):
             res.headers["Cache-Control"] = "no-store"
-        res.headers["Referrer-Policy"] = "no-referrer"
+            res.headers["Referrer-Policy"] = "no-referrer"
+        else:
+            # AMap JS API checks the key's domain whitelist from the HTTP Referer.
+            # Sending origin-only to external resources keeps our URL path private.
+            res.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["X-Frame-Options"] = "DENY"
         return res
@@ -305,16 +636,9 @@ def create_app(demo=False, url=None, owner="", device=""):
 
     @app.post("/api/session")
     def login(data: Login, response: Response):
-        if demo or not secrets.compare_digest(owner.encode(), data.key.encode()):
+        if demo or not password_matches(data.key):
             raise HTTPException(401)
-        for token, expiry in list(sessions.items()):
-            if expiry <= time.time():
-                sessions.pop(token, None)
-        token = secrets.token_urlsafe(32)
-        sessions[token] = time.time() + DAY
-        response.set_cookie(
-            "viewer", token, secure=True, httponly=True, samesite="strict", max_age=DAY
-        )
+        create_session(response)
         return {"ok": True}
 
     @app.delete("/api/session")
@@ -322,6 +646,152 @@ def create_app(demo=False, url=None, owner="", device=""):
         sessions.pop(req.cookies.get("viewer"), None)
         response.delete_cookie("viewer", secure=True, httponly=True, samesite="strict")
         return {"ok": True}
+
+    @app.post("/api/password", dependencies=[Depends(viewer)])
+    def change_password(payload: PasswordChange, req: Request):
+        if demo:
+            raise HTTPException(404)
+        if not password_matches(payload.current):
+            raise HTTPException(400, "当前密码不正确")
+        if secrets.compare_digest(payload.current, payload.new):
+            raise HTTPException(400, "新密码不能与当前密码相同")
+        value = encode_password(payload.new)
+        with engine.begin() as conn:
+            conn.execute(delete(settings).where(settings.c.key == "owner_password"))
+            conn.execute(settings.insert().values(key="owner_password", value=value))
+        token = req.cookies.get("viewer")
+        for other in list(sessions):
+            if other != token:
+                sessions.pop(other, None)
+        if token:
+            sessions[token] = time.time() + DAY
+        return {"ok": True}
+
+    @app.post("/api/alerts/seen", dependencies=[Depends(viewer)])
+    def alerts_seen():
+        seen = int(time.time())
+        write_setting("alerts_seen_at", seen)
+        return {"ok": True, "alertsSeenAt": seen}
+
+    @app.post("/api/tank-capacity", dependencies=[Depends(viewer)])
+    def set_tank_capacity(payload: TankCapacity):
+        write_setting("tank_capacity_l", payload.capacityL)
+        notify_live()
+        return {"ok": True, "capacityL": payload.capacityL}
+
+    @app.get("/api/webauthn/status")
+    def webauthn_status():
+        return {"available": bool(passkey_rows()), "count": len(passkey_rows())}
+
+    @app.post("/api/webauthn/register/options", dependencies=[Depends(viewer)])
+    def webauthn_register_options():
+        existing = [
+            PublicKeyCredentialDescriptor(id=bytes(row["credential_id"]))
+            for row in passkey_rows()
+        ]
+        options = generate_registration_options(
+            rp_id=rp_id,
+            rp_name="云·途锐",
+            user_id=b"touareg-owner-v1",
+            user_name="owner",
+            user_display_name="车主",
+            timeout=60000,
+            attestation=AttestationConveyancePreference.NONE,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                authenticator_attachment=AuthenticatorAttachment.PLATFORM,
+                resident_key=ResidentKeyRequirement.PREFERRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+            exclude_credentials=existing,
+        )
+        data = json.loads(options_to_json(options))
+        remember_challenge(data["challenge"], "register")
+        return data
+
+    @app.post("/api/webauthn/register/verify", dependencies=[Depends(viewer)])
+    def webauthn_register_verify(payload: dict):
+        challenge = consume_challenge(payload, "register")
+        try:
+            verified = verify_registration_response(
+                credential=payload,
+                expected_challenge=base64url_to_bytes(challenge),
+                expected_rp_id=rp_id,
+                expected_origin=public_origin,
+                require_user_verification=True,
+            )
+        except Exception:
+            raise HTTPException(400, "Face ID 注册验证失败") from None
+        with engine.begin() as conn:
+            conn.execute(
+                delete(passkeys).where(
+                    passkeys.c.credential_id == verified.credential_id
+                )
+            )
+            conn.execute(
+                passkeys.insert().values(
+                    credential_id=verified.credential_id,
+                    public_key=verified.credential_public_key,
+                    sign_count=verified.sign_count,
+                    created=int(time.time()),
+                )
+            )
+        return {"ok": True}
+
+    @app.post("/api/webauthn/login/options")
+    def webauthn_login_options():
+        rows = passkey_rows()
+        if not rows:
+            raise HTTPException(404, "尚未启用 Face ID 登录")
+        options = generate_authentication_options(
+            rp_id=rp_id,
+            timeout=60000,
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(id=bytes(row["credential_id"]))
+                for row in rows
+            ],
+            user_verification=UserVerificationRequirement.REQUIRED,
+        )
+        data = json.loads(options_to_json(options))
+        remember_challenge(data["challenge"], "login")
+        return data
+
+    @app.post("/api/webauthn/login/verify")
+    def webauthn_login_verify(payload: dict, response: Response):
+        challenge = consume_challenge(payload, "login")
+        try:
+            raw_id = payload.get("rawId") or payload.get("id")
+            credential_id = base64url_to_bytes(raw_id)
+            rows = passkey_rows()
+            row = next(
+                (r for r in rows if bytes(r["credential_id"]) == credential_id), None
+            )
+            if row is None:
+                raise ValueError
+            verified = verify_authentication_response(
+                credential=payload,
+                expected_challenge=base64url_to_bytes(challenge),
+                expected_rp_id=rp_id,
+                expected_origin=public_origin,
+                credential_public_key=bytes(row["public_key"]),
+                credential_current_sign_count=row["sign_count"],
+                require_user_verification=True,
+            )
+        except Exception:
+            raise HTTPException(400, "Face ID 登录验证失败") from None
+        with engine.begin() as conn:
+            conn.execute(
+                passkeys.update()
+                .where(passkeys.c.credential_id == row["credential_id"])
+                .values(sign_count=verified.new_sign_count)
+            )
+        create_session(response)
+        return {"ok": True}
+
+    @app.post("/api/webauthn/remove", dependencies=[Depends(viewer)])
+    def webauthn_remove():
+        with engine.begin() as conn:
+            conn.execute(delete(passkeys))
+        return {"ok": True, "count": 0}
 
     @app.post("/api/collection-failures", dependencies=[Depends(writer)])
     def collection_failed(report: CollectionFailure):
@@ -341,6 +811,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                 )
         except IntegrityError:
             raise HTTPException(409, "Duplicate attempt")
+        notify_live()
         return {"ok": True}
 
     @app.post("/api/snapshots", dependencies=[Depends(writer)])
@@ -349,9 +820,10 @@ def create_app(demo=False, url=None, owner="", device=""):
         if not now - DAY <= upload.captured <= now + 5:
             raise HTTPException(422, "Invalid capture time")
         data = upload.snapshot.clean()
-        data["position"] = (
-            upload.position.model_dump() if upload.position and data["parked"] else None
-        )
+        if upload.position is not None:
+            data["position"] = upload.position.model_dump()
+        else:
+            data.setdefault("position", None)
         try:
             with engine.begin() as conn:
                 conn.execute(
@@ -367,6 +839,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                 )
         except IntegrityError:
             raise HTTPException(409, "Duplicate capture time")
+        notify_live()
         return {"ok": True}
 
     # The on-car probe cannot rely on a browser. These two write routes are
@@ -405,6 +878,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                 )
         except IntegrityError:
             raise HTTPException(409, "Duplicate capture time")
+        notify_live()
         return {"ok": True, "now": now}
 
     @app.get("/api/probe/heartbeats", dependencies=[Depends(viewer)])
@@ -476,6 +950,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                     )
                 )
                 conn.execute(delete(receipts).where(receipts.c.sequence <= seq - 20))
+            notify_live()
             return {"simulated": True}
 
         @app.post("/api/demo/{kind}")
@@ -510,6 +985,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                 else:
                     conn.execute(delete(snapshots).where(snapshots.c.captured == now))
                     conn.execute(snapshots.insert().values(**sample(kind, now)))
+            notify_live()
             return {"ok": True}
 
     @app.post("/api/observation", dependencies=[Depends(viewer)])
@@ -526,8 +1002,82 @@ def create_app(demo=False, url=None, owner="", device=""):
             )
             return result
 
-    @app.get("/api/dashboard", dependencies=[Depends(viewer)])
-    def dashboard():
+    def save_fuel_events(rows):
+        found = detect_fuel_events(rows)
+        if not found:
+            return
+        try:
+            with engine.begin() as conn:
+                existing = set(
+                    conn.execute(select(fuel_events.c.at)).scalars().all()
+                )
+                for event in found:
+                    if event["at"] not in existing:
+                        conn.execute(fuel_events.insert().values(**event))
+        except IntegrityError:
+            pass
+
+    def fuel_payload(rows):
+        with engine.connect() as conn:
+            raw = (
+                conn.execute(select(fuel_events).order_by(fuel_events.c.at))
+                .mappings()
+                .all()
+            )
+        tank = tank_capacity()
+        events = []
+        total_liters = 0.0
+        interval_liters = 0.0
+        total_km = 0.0
+        previous = None
+        for row in raw:
+            event = dict(row)
+            event["liters_est"] = round(
+                (event["after_pct"] - event["before_pct"]) / 100 * tank, 1
+            )
+            total_liters += event["liters_est"]
+            distance = None
+            avg = None
+            if previous is not None and event.get("odo_km") is not None and previous.get("odo_km") is not None:
+                distance = round(event["odo_km"] - previous["odo_km"], 1)
+                if distance > 0:
+                    avg = round(event["liters_est"] / distance * 100, 1)
+                    interval_liters += event["liters_est"]
+                    total_km += distance
+            events.append(dict(event, distanceKm=distance, avgL100=avg))
+            previous = event
+        ordered = list(reversed(rows))
+        step = max(1, len(ordered) // 120)
+        series = [
+            dict(
+                t=row["captured"],
+                fuelPct=row["data"].get("fuelPct"),
+                rangeKm=row["data"].get("rangeKm"),
+            )
+            for index, row in enumerate(ordered)
+            if index % step == 0 or index == len(ordered) - 1
+        ]
+        last_odo = _number(rows[0]["data"].get("odoKm")) if rows else None
+        return dict(
+            tankCapacityL=tank,
+            events=events,
+            series=series,
+            summary=dict(
+                fills=len(events),
+                totalLiters=round(total_liters, 1),
+                distanceKm=(round(total_km, 1) if total_km else None),
+                avgL100=(round(interval_liters / total_km * 100, 1) if total_km else None),
+                lastFillAt=(events[-1]["at"] if events else None),
+                sinceFillKm=(
+                    round(last_odo - previous["odo_km"], 1)
+                    if events and last_odo is not None and previous.get("odo_km") is not None and last_odo >= previous["odo_km"]
+                    else None
+                ),
+            ),
+        )
+
+
+    def dashboard_payload():
         now = int(time.time())
         with engine.connect() as conn:
             rows = (
@@ -535,7 +1085,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                     select(snapshots)
                     .where(snapshots.c.captured >= now - DAY * 30)
                     .order_by(snapshots.c.captured.desc())
-                    .limit(4320)
+                    .limit(8640)
                 )
                 .mappings()
                 .all()
@@ -578,6 +1128,7 @@ def create_app(demo=False, url=None, owner="", device=""):
                     .all()
                 )
                 controls = dict(actions=actions, reason=reason, history=history)
+        save_fuel_events(rows)
         alerts = []
         previous = set()
         for row in reversed(rows):
@@ -588,6 +1139,10 @@ def create_app(demo=False, url=None, owner="", device=""):
             if opened - previous:
                 alerts.append(dict(time=row["captured"], fields=sorted(opened)))
             previous = opened
+        try:
+            alerts_seen = int(float(read_setting("alerts_seen_at", 0) or 0))
+        except (TypeError, ValueError):
+            alerts_seen = 0
         return dict(
             demo=demo,
             controls=controls,
@@ -601,14 +1156,129 @@ def create_app(demo=False, url=None, owner="", device=""):
                 else "stale"
             ),
             history=rows[:60],
-            trips=trips(rows)[:50],
+            trips=trips(rows, tank_capacity())[:50],
             alerts=alerts[::-1][:50],
-            parking=next((r for r in rows if r["data"].get("position")), None),
+            alertsSeenAt=alerts_seen,
+            parking=next(
+                (
+                    r
+                    for r in rows
+                    if r["data"].get("parked") is True and r["data"].get("position")
+                ),
+                None,
+            ),
+            fuel=fuel_payload(rows),
+            amap=(
+                {"key": amap_key, "securityCode": amap_security_code}
+                if amap_key
+                else None
+            ),
         )
+
+    @app.get("/api/dashboard", dependencies=[Depends(viewer)])
+    def dashboard():
+        return dashboard_payload()
+
+    @app.get("/api/trip/{start}", dependencies=[Depends(viewer)])
+    def trip_detail(start: int):
+        now = int(time.time())
+        with engine.connect() as conn:
+            rows = (
+                conn.execute(
+                    select(snapshots)
+                    .where(snapshots.c.captured >= now - DAY * 30)
+                    .order_by(snapshots.c.captured.desc())
+                    .limit(8640)
+                )
+                .mappings()
+                .all()
+            )
+        for trip in trips(rows, tank_capacity(), True):
+            if trip["start"] == start:
+                return trip
+        raise HTTPException(404, "行程不存在或已超出保留范围")
+
+    def live_json(payload):
+        return json.dumps(
+            jsonable_encoder(payload), ensure_ascii=False, separators=(",", ":")
+        )
+
+    async def broadcast_live():
+        if not live_clients:
+            return
+        try:
+            payload = await asyncio.to_thread(dashboard_payload)
+            text = live_json(payload)
+        except Exception:
+            return
+        for ws, token in list(live_clients.items()):
+            if not demo and sessions.get(token, 0) <= time.time():
+                live_clients.pop(ws, None)
+                try:
+                    await ws.close(code=4401)
+                except Exception:
+                    pass
+                continue
+            try:
+                await ws.send_text(text)
+            except Exception:
+                live_clients.pop(ws, None)
+
+    def notify_live():
+        loop = live_loop
+        if loop is None or not live_clients:
+            return
+
+        def schedule():
+            if not live_clients:
+                return
+            task = asyncio.create_task(broadcast_live())
+            live_tasks.add(task)
+            task.add_done_callback(live_tasks.discard)
+
+        try:
+            loop.call_soon_threadsafe(schedule)
+        except RuntimeError:
+            pass
+
+    @app.websocket("/api/live")
+    async def live(websocket: WebSocket):
+        origin = websocket.headers.get("origin")
+        if origin and urlparse(origin).netloc != websocket.headers.get("host", ""):
+            await websocket.close(code=1008)
+            return
+        token = websocket.cookies.get("viewer")
+        if not demo and sessions.get(token, 0) <= time.time():
+            await websocket.close(code=4401)
+            return
+        await websocket.accept()
+        live_clients[websocket] = token
+        try:
+            await websocket.send_text(
+                live_json(await asyncio.to_thread(dashboard_payload))
+            )
+            while True:
+                try:
+                    message = await asyncio.wait_for(websocket.receive_text(), 25)
+                except asyncio.TimeoutError:
+                    if not demo and sessions.get(token, 0) <= time.time():
+                        await websocket.close(code=4401)
+                        break
+                    continue
+                try:
+                    incoming = json.loads(message)
+                except Exception:
+                    continue
+                if isinstance(incoming, dict) and incoming.get("type") == "ping":
+                    await websocket.send_text('{"type":"pong"}')
+        except WebSocketDisconnect:
+            pass
+        finally:
+            live_clients.pop(websocket, None)
 
     dist = ROOT / "frontend/dist"
     if dist.exists():
-        app.mount("/", StaticFiles(directory=dist, html=True))
+        app.mount("/", CloudStaticFiles(directory=dist, html=True))
     return app
 
 
@@ -622,4 +1292,7 @@ def app():
         or "sqlite:///" + str(ROOT / ("demo.db" if demo else "vehicle.db")),
         os.getenv("OWNER_KEY", ""),
         os.getenv("DEVICE_KEY", ""),
+        os.getenv("AMAP_JS_KEY", ""),
+        os.getenv("AMAP_JS_SECURITY_CODE", ""),
+        os.getenv("PUBLIC_ORIGIN", ""),
     )

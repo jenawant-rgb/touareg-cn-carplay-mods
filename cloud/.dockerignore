@@ -7,9 +7,13 @@
 !frontend/*.jsx
 !frontend/*.js
 !frontend/*.css
+!frontend/scripts
+!frontend/scripts/stamp-sw.mjs
 !frontend/public
 !frontend/public/*
 !requirements.txt
 **/__pycache__
 **/node_modules
 **/dist
+**/._*
+**/.DS_Store
