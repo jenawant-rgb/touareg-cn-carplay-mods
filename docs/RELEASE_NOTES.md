@@ -1,5 +1,49 @@
 # 版本说明（发布时自动取对应版本的一节作为 Release 说明）
 
+## v25.5.0
+
+### 车主速览
+
+- **本次主打：新增「云·途锐」私人车况云端**：用手机浏览器打开你自己的云端（可「添加到主屏幕」像 App 一样用），随时看预计续航、剩余油量、累计里程、四轮胎压、车内 / 车外 / 机油温度、车门 / 车窗 / 天窗 / 后备箱 / 门锁，以及停车位置和最近停车地点。只读车况，不控车、不阻止休眠。
+- **行程、用车分析和提醒也一起有**：每次行程的轨迹、起终点、均速 / 最高车速、油量续航变化、温度、胎压与驾驶画像；本周里程 / 油耗、近 7 个有记录日里程、加油统计、胎压多日趋势与慢漏气提示、保养里程提醒，以及低油量 / 低胎压 / 忘关门窗的应用内提醒。
+- **配置器新增「④ 云·途锐」页**：选装云·途锐后填 HTTPS 云端地址和设备密钥（DEVICE_KEY）即可保存，自动生成车机上传配置。只装它自动启用内置轻量只读采集，不依赖 HUD、仪表或 CarPlay；同时装仪表地图 / HUD 时按原互斥规则切换采集源（完整模式尚待实车复测）。
+- **完整云端也一起开源**：Docker Compose 私有部署、可添加到主屏幕的 PWA、WebSocket 实时刷新、密码与 Face ID 登录；没有真车可本地 `DEMO=1` 用模拟数据体验。云端服务和密钥由你自己部署保管。
+- **怎么升级**：首次安装或要更新电脑工具、安装脚本、皮肤模板，下载 **`touareg-cn-carplay-mods-v25.5.0.zip`**；已装新版控制台的车友见下方。本版只在当前仓库 `jenawant-rgb/touareg-cn-carplay-mods` 发布；云·途锐需要先按 `cloud/README.md` 部署自己的云端服务。
+
+<details>
+<summary>云·途锐怎么配、选包与升级、已知限制、验证记录</summary>
+
+### 下载和安装
+
+- **完整包** `touareg-cn-carplay-mods-v25.5.0.zip`：首次安装，或更新「改装设置」、安装脚本、皮肤模板。全部解压到空白 FAT32 U 盘根目录，运行「改装设置」保存并自检后再插车。
+- **兼容包 / 扩展包**：仓库配置了 OTA 签名密钥时，本页还会提供 `touareg-ota-v25.5.0.tar` 与 `touareg-ota-plus-v25.5.0.tar`；下载后请核对 `SHA256SUMS.txt`。本版只在当前仓库发布，原上游的 CNB 镜像和车机内置在线更新源不会出现本版。
+- **升级方式**：首次安装或增删模块请用完整包。已装新版控制台且本页提供签名 OTA 的，可在手机「设置 → 软件更新」在线升级或手动上传对应 `.tar`，停车后重启；老版本先上传兼容包（完整装过 Siri / 家庭控车的再用扩展包）。
+
+### 云·途锐（本次新增）
+
+- 配置器新增 **「④ 云·途锐」** 页，只在选装「云·途锐」时可用。填写 **HTTPS 云端地址** 和 **DEVICE_KEY**（部署云端时服务器 `.env` 里的设备写入密钥，不是车主登录密码），保存后自动生成 `VW_CloudProbe/Update/probe.conf`。
+- 只装云·途锐时自动启用 `VW_CloudSense` 轻量只读采集，不装 HUD、仪表或 CarPlay 也能用。同时装仪表地图 / HUD 时按互斥规则不再装轻量采集（该完整模式未在实车复测）。
+- 云端包含：车况首页（续航 / 油量 / 里程 / 四轮胎压 / 车内外与机油温度 / 门窗天窗后备箱门锁 / 停车位置）、最近停车地点、行程历史与详情（轨迹 / 起终点 / 驾驶画像）、用车分析（本周里程 / 油耗 / 加油统计 / 胎压多日趋势与慢漏气提示）、保养里程提醒与应用内提醒。
+- 云端页面的车况和提醒都是只读；不控车、不阻止休眠、不上传 VIN / 语音 / 车机口令。位置仅取车机 GNSS，不读手机定位；未知字段显示「—」。
+- 云端服务端含完整源码与 Docker Compose 部署（`cloud/README.md`），可本地 `DEMO=1` 模拟体验；演示里的「模拟车控」不连接实车，实车部署没有车控。
+- 上传端行车约 5 秒、停车约 30 秒一次，数据来自快照而非连续实时；油耗 / 续航 / 驾驶画像为估算；12V 电压为试采字段；停车后能否继续上报取决于原厂供电窗口。
+
+### 本版改动明细
+
+- 配置器新增「④ 云·途锐」页、前后端校验、`state.cloud` 回填、保存时生成 `probe.conf`；未配置或配置无效时阻止保存 / 刷机。
+- `probe.conf` 写入 `cloud_host` / `cloud_port` / `use_tls` / `run_uid` / `token` / `interval` / `local_snapshot_file` / `bind_interface`；`probe.conf` 已加入 `.gitignore`，发布构建不允许把私密配置打进 ZIP。
+- 配置器会校验 `cloudprobe`、`VWCloudSense.jar` 与 `VW_CloudProbe/Persist/install.sh` 是否完整；CLI 会自动补齐 `cloudsense`。
+- 版本标记更新到 v25.5.0：`touareg_netd`、`cl_render`、`cl_probe.so`、`clusterd`、`carlife_probe.so`、`VWClusterNav_v6.jar`、`VWPopupFilter.jar`、`web_ui_data.h` 和配置器。
+- 中 / 英 / 德 README 突出云·途锐并补齐配置器入口；`cloud/README.md`、`docs/10` 增加配置器云端配置说明。
+- 仓库 fork 发布：release workflow 跳过上游 CNB 同步；无 OTA 签名密钥时只发布完整 U 盘包（依赖可复现构建与发布说明核对）。
+
+### 自动化门禁验证
+
+- 本地 `CC=gcc sh tools/tests/pre_release_check.sh` 通过：Go `vet` + `-race` 单测、6 套 C ASan+UBSan 单测 + `vw_homekit` HAP 26/26 场景、cppcheck 12 个 C 文件、52 项遥测三端对齐 / `VERSION=v25.5.0` / `web_ui_data.h` 逐字节 SHA-256 / DOM ID / USB 脚本与仓库清洁、QNX ARMv7 ABI 8/8、QNX Shell 51/51、J9 `48.0` 4 个 JAR、`VWVoiceClimate` Java E2E 484 项、`shop-recovery` 16 场景。
+- 新增 / 调整的配置器 Go 测试：`TestNormalizeCloudURL`、`TestNormalizeDeviceKey`、`TestCloudConfigRequiredForInstall`、`TestCloudConfigWrittenToProbeConf`、`TestCloudChoiceModes`。
+
+</details>
+
 ## v25.4.3
 
 ### 车主速览
@@ -143,97 +187,6 @@
 
 </details>
 
-## v25.4
-
-### 车主速览
-
-- 首装或增删功能选**完整 ZIP**。已装 v22.1 至 v25.3 控制台先手动上传**兼容包**，停车手动重启。
-- 新版在「设置 → 软件更新」确认后，手机会下载并自动传给车机。沿用原 Siri 快捷指令可查胎压、机油量和保养。
-- 减少语音问句误操作、低速 360 误弹和门窗状态误报。诊断包移到「设置」第一行，分享前请检查隐私。
-- 调整仪表防闪和海拔读取，效果仍待实车确认。没有可靠高度时显示「--」。
-
-<details>
-<summary>选包、升级与恢复、技术变化及校验方法</summary>
-
-### 下载和安装
-
-请用本页附件或[备用镜像](https://cnb.cool/a78c7/touareg-cn-carplay-mods/-/releases)，核对同版本 `SHA256SUMS.txt` 中的摘要。不要选 GitHub 的 Source code。操作前备份原版本和配置，停稳挂 P 挡并保持供电稳定。
-
-- **完整包** `touareg-cn-carplay-mods-v25.4.zip` 也用于更新 CarLife、安装脚本和电脑工具。全部解压到空白 FAT32 U 盘根目录。初始目录为 `__PendingData` 和 `__PendingMeta`，在电脑上保存安装或卸载项、自检通过后才会生成 `Data` 和 `Meta`。不要手动改名。v25.3 旧包解压后就可能触发安装，切勿混用。
-- **兼容包** `touareg-ota-v25.4.tar` 含六项，只更新已装的仪表、导航、控制台及弹窗相关程序。v22.1 起的旧控制台在「设置 → 无线升级 (OTA)」或「运维」手动上传签名包。更早版本或未装控制台请用完整 ZIP。
-- **扩展包** `touareg-ota-plus-v25.4.tar` 含八项，仅供支持扩展包的新版控制台和已完整安装 Siri、家庭控车的车辆使用。旧版先用兼容包，按提示手动重启后再次检查更新，可补齐同版本控车程序。不会加装未选功能或覆盖配对和配置。
-
-### 更新和恢复
-
-手机需要同时能访问车机和外网。默认正式版，测试版自选。手机检查版本、下载并校验文件，确认安装后自动传给车机，车机验签。下载失败会换线路，也可手动上传。测试线路成功只说明能读到版本文件。上传后若没收到确认，请先核对结果，避免重复提交。每次更新后手动重启并核对实际功能。
-
-回滚仅覆盖最近一次操作中有备份的程序，不能一次撤销两次更新。若有未完成的操作，在「设置 → 高级与排障」尝试恢复，失败请保留错误和备份。卸载用完整 ZIP，移除控制台会删除升级备份。v25.4 卸载控车保留家庭配对，转让车辆前请先解除配对。
-
-### 变化与验证范围
-
-- 车速信号过期后停用依赖它的自动触发，调整 360 与原厂泊车画面的交接。查车区分实时值和存值，机油温度不用于推算油量。诊断下载仍需口令。
-- 仪表小图复制失败时，满足条件才从同一帧主图补采。首帧提交成功后再报告就绪。海拔优先检查原厂定位报文，再检查有线 CarPlay 和原车导航高度。有效的零米和负海拔可显示，数据过期后清空。
-- 本轮以历史记录回放和本地模拟为主。真实手机完整在线升级、断电恢复、部分改装 CarLife 兼容性、360 交接、防闪效果及原厂定位高度仍需实车验证。
-
-</details>
-
-## v25.3
-
-### 车主速览
-
-- 首次安装、增删功能或更新 Siri / 家庭控车，请下载 **touareg-cn-carplay-mods-v25.3.zip**，解压到空白 U 盘，运行「改装设置」保存后再插车。已装 v22.1 及以上无线控制台，只更新已有仪表和中控页，可选 **touareg-ota-v25.3.tar**。
-- 新增纯黑越野仪表，上下键换皮肤，双击 OK 切原车地图。新装默认开启越野自动显示，可在设置中调整。原车地图信息框可单独开启。
-- 手机上可以在「途锐中控」里切换控车、仪表和设置，支持日间和夜间模式。
-- 新增独立空调制冷开关，调整语音按键、方向盘加热、自动启停和低速 360。启停及 360 联动需自行开启。
-- **已知限制** 本版离线中文控车可能把问句当作操作，门窗提示也可能不完整。请自行检查车况，分享诊断片段前请删除个人信息。
-
-<details>
-<summary>底层实现细节与校验和（开发者 / 进阶查证展开）</summary>
-
-> **验证范围说明（实事求是）**：
-> - **已实车验通**：纯黑原厂 HUD 全屏越野仪表（30 fps 稳定、0 熔断）、内置常驻「越野仪表」皮肤槽位与方向盘上下键切换皮肤均已在途锐 CR7 实车验证通过；
-> - **本地全套仿真与自动化门禁通过（待车友实车反馈）**：`8080`/`6001` 统一入口反代与类 PWA、`dash_overlay` / `dash_overlay_native`、`v23_idle` 补回与平滑迁移、`PttSiriInterceptor` 松手闭环、`ClimateController` 方向盘加热与 35 配件独立 `ClimateAC`、`AutoStartStop` KL15 每点火周期重置、`TurnAssist360` 极简拉起与原厂自退、`sloginfo` 去噪均已通过 7 道全栈自动化门禁（Go `-race`、6 套 C ASan+UBSan、`vw_homekit` 23/23 HAP R2 E2E、Java 1.4 294 项 E2E、`cppcheck` 12 核、QNX ARMv7 ABI 8/8、QNX Shell 46/46 与 16 场景商改沙盒）。
-
-- **纯黑原厂 HUD 全屏越野仪表与方向盘按键统一（`src/cl_render/{v23_offroad.h,v23_gles.c,cluster.c,dash.c}` + `src/clusterd/clusterd.c` + `src/hud-java/vwcn/{ExtraDSI.java,Dash.java,NavZoom.java}` + `docs/reference/CLUSTER_LAYOUT_SPEC.md`）**：
-  - `ExtraDSI.java` 接入 `DSICarDrivingCharacteristics` 驾驶模式、空气悬架 5 档高度/目标档/升降态/四角行程、原车侧倾软硬告警阈值及 `DSIGeneralVehicleStates` 昼夜态，经 `Dash.java` 扩展写入 Seqlock SHM 与 `/tmp/dash.state`；
-  - `v23_offroad.h` 实现 1:1 纯黑径向暗角原厂 HUD 全屏越野仪表（≥24px 车规大字硬红线）：修正右侧倾读数、琥珀色呼吸空气悬架目标线、动态 EDS/ESP/HDC + `前轮回正`/`左转/右转 X°` 前轮转角徽标、顶部超温实红告警横幅；
-  - `v23_gles.c` 永久将 `builtin_offroad`（「越野仪表」）追加至皮肤循环列表并 100 ms 轮询 `/tmp/v23_theme_select`（手动上下键切入不写 `/tmp/v23_offroad_shown`，自动越野或 `8080` 试看预览才写）；`offroad_auto` 新装默认开启，切越野/雪地模式自动弹出，双击 `OK` 退出；
-  - `NavZoom.java` 统一方向盘唯一默认交互并清理退役标志 `switch_off`/`ud_theme`/`zoom_flip`：CarPlay 仪表在位时上下键（▲/▼）直接切皮肤、双击 `OK` 0 延迟切原车地图（自动越野下退出越野），切回原车地图后上下键自动透传原车缩放。
-- **「途锐中控」统一车主入口收敛（`:8080` 反代 `:6001` + 类 PWA，`src/touareg_netd/{touareg_netd.c,web_ui.html,web_ui_data.h}` + `tools/tests/test_netd.c`）**：
-  - `touareg_netd.c` 新增本机环回反向代理 `handle_car_proxy()`，严格白名单转发 `/api/car/{caps,snapshot,status,ac,ext,voice,shortcut/ai,shortcut/snapshot}` 至 `127.0.0.1:6001`（非阻塞 `connect()` ≤400 ms + 总超时默认 1200 ms 防拖死主循环；`:6001` 未装/离线优雅返回 `{"ok":false,"installed":false}`，超时返回 `504`；保留二进制快捷指令 `Content-Disposition` 下载；原生 `:6001` 后台完整静默保留兼容既有快捷指令）；
-  - **鉴权与行车锁分层**：全部 `/api/car/*` 走 `web.pin`（`X-Pin`）鉴权、POST 写操作强制校验 `X-Requested-With: touareg-webui`；经 8080 鉴权后的车内舒适控车（`/api/car/ac|ext|voice`）放行行车中操作（供副驾/车主正常调节），而全部系统开关、仪表布局、皮肤上传与 OTA 写入继续严格执行车速 > 3 km/h `403` 只读锁；
-  - `web_ui.html` 重构为明亮干净浅色默认 + 夜间模式「途锐中控」，顶层收敛为 **「控车」「仪表」「设置」** 3 标签，工程项（宽画布、SSH、备用热点、原始日志、脱敏诊断包、回滚、`safe_mode`）全部收进「设置」底部默认折叠区 **「高级与排障」**；补齐 `apple-mobile-web-app-capable`、`apple-mobile-web-app-title`（「途锐中控」）、内联 128×128 PNG `apple-touch-icon`、视口安全区、可关闭 Safari 添加桌面引导条与 `localStorage` 口令记忆；仪表页预留壁纸选图扩展位；`test_netd.c` 新增完整反代/离线/超时/白名单/行车锁分层回归单测。
-- **原车地图透明叠加信息框（`dash_overlay` / `dash_overlay_native`，#48）与无流待机皮肤 `v23_idle` 补回（#32）**：
-  - `Rebind.java` 新增 `nativeoverlay<ids>` / `nativeunoverlay` 并持久化 `userNative`（`/tmp/vwcn_user_native`），保证 `applyToggle` 与 `restoreCarPlayOnNavStart` 基于 `userNative` 准确判定；`clusterd.c` 新增 `dash_overlay`（未连 CarPlay 时在原车仪表地图 `33` 透明叠加 52 项左右信息框）与 `dash_overlay_native`（连 CarPlay 双击 OK 切回原车地图时继续叠加信息框，默认关闭，开启自动联动 `dash_overlay`，兼容 `offroad_auto` 并在前端显式告知约 1.5～2 秒切换延迟）；
-  - 补齐 `v23_idle` 在 `touareg_netd`（`/api/toggle`、`/api/status`、`/api/diag`）、`web_ui.html`、桌面配置器与 `VW_HUD_3` `install.sh` 的全链路入口；`ota_util.h`、`touareg_netd.c` 与 `install.sh` 在清理退役 `gles60_mode` 前自动将 `v24.x` 的 `v23_mode + gles60_mode` 平滑迁移为 `v23_idle`。
-- **Siri / Apple「家庭」控车 3 项实锤修复 + 35 配件升级（Issues #14 / #16，`src/voice-climate/` + `docs/09-Siri与家庭控车.md`）**：
-  - **短按方向盘语音键唤 Siri 补发松手信号（#14）**：`PttSiriInterceptor.java` 新增常驻释放线程，在短按调用 `KeyHandler.onLongPressed()` 后异步等待 `isCarplayActive() || wasSiriStart()` 就绪 + 稳定窗后自动补发 `KeyHandler.onLongReleased()`（`ButtonUp`），根治唤起 Siri 后一直倾听需再按一次的卡顿；
-  - **方向盘加热关闭修复与相对调档（#14 / #16）**：`ClimateController.java` 关闭方向盘加热时仅置 `heating=false` 并保留有效 `1..3` 档位（不再发送导致部分 ECU 拒收的非法 `heatingStep=0`），补齐 `adjustSteeringWheelHeatRelative()` 与 `SWH CB` 回传日志；`VoiceParser.java` 补齐方向盘加热相对加减档；`vw_homekit.c` 对齐 1~3 档百分比映射区间；
-  - **独立 A/C 制冷开关（34 → 35 配件，#14）**：`vw_homekit.c` 与 `car_bridge.c` 新增 `aid=35` `ClimateAC`（「空调制冷」开关，`c#` 自动递增无需删桥重配），`VoiceParser.java` 新增词边界保护兼容无斜杠 `"ac"` / `"a c"`；`VoiceClimateE2ETest` 扩充至 **294 项全绿**；`docs/09-Siri与家庭控车.md` 新增原生 Siri vs `途锐全车AI控车` 速查对照表（含 5 种座椅按摩模式 × 3 档力度）。
-- **每点火周期关启停、360 极简拉起交原厂自退、`sloginfo` 去噪与研发门禁升级（D#47 / #49 / #50 / #14）**：
-  - `AutoStartStop.java` 反射订阅 `DSIPowerManagement.ATTR_CLAMPSIGNAL`（KL15/KL50），仅在检测到真实熄火再点火（`clamp15: true -> false -> true` 且起动机释放）后重置本周期状态机，等红灯自动启停熄火绝不误触，无该服务时优雅退化为开机单次；
-  - `TurnAssist360.java` 缩短转向确认窗（`MIN_SUSTAIN_MS = 200ms`），雷达简化为前进挡低速（`0..12 km/h`）+ 真实发声报警（`ac=1`）+ 前/前侧 8 探头持续 `150ms`（红区 `100ms`）即拉起，拉起后交由原车自退，保留 P/N 挡保护、R 挡/PLA 让权与手关防重弹锁；
-  - `touareg_netd.c` 升级 `diag_slog_line_match()` 剔除常规 `[AirPlay]`/`[ScreenStream]`/`[AudioStream]`/`[SI]` 连接与切流状态刷屏并收窄 `"fault"` 词边界（不再误命中 `default`），显著释放诊断尾窗；
-  - 新增根目录 `AGENTS.md`（车机门禁 + 车规大字大图硬红线 + 发版规范）与 `tools/check_qnx_sh.py`（46 份 QNX 脚本全量门禁，并入 `pre_release_check.sh` 阶段 5）。
-- **本版车机核心产物、可选控车模块与皮肤/快捷指令校验和（全部通过 QNX 6.6 ARMv7 ABI 8/8、QNX Shell 46/46、Java `48.0` Foundation 1.1 4/4、Host ASan+UBSan、HAP 23/23 E2E、Java 294 项 E2E、Go `-race`、`cppcheck` 12 核与 16 场景商改沙盒全量门禁）**：
-  - `cl_render`（`1,542,756 B`，**本版重编**：纯黑原厂 HUD 全屏越野仪表 + 内置皮肤槽位 + `v25.3`）：`a33fa71fc5fcc1ff2368945961b6bb91267ace0659d6d37ce34e039d49ea6be1`
-  - `clusterd`（`34,560 B`，**本版重编**：`offroad_auto` + `dash_overlay` / `dash_overlay_native` + `v25.3`）：`b8f654c0cc7ed4f60b4ade4676416fd16bdaeef9ffdff4c2b5620b7157b7597f`
-  - `touareg_netd`（`227,276 B`，**本版重编**：「途锐中控」统一入口 + `/api/car/*` 反代 + 类 PWA + `dash_overlay_native` / `v23_idle` / `offroad_auto` + `sloginfo` 去噪 + `v25.3`）：`4ec40a3bd5a63ae41f8d7d912e2a01434f65e5ed0431f7fc21f71121fe33a713`
-  - `VWClusterNav_v6.jar`（`127,897 B`，97 槽，**本版重编**：越野 DSI 遥测 + 方向盘统一按键 + `nativeoverlay` + KL15 每点火周期关启停 + 转向/雷达 360 原厂自退 + `v25.3`）：`bf0bc50f311cfde35ecbf740fe07beb6a677f3743b69d0be9163e4ebf36c0b90`
-  - `VWVoiceClimate.jar`（`173,834 B`，99 槽，**本版同源重编**：Siri 短按补发松手 + 方向盘加热关停与相对调档 + 无斜杠 `ac` 解析）：`64fa953d7768f47ca1f213d341ffc989303a46f4f2338515586d459bbadfa1b3`
-  - `vw_homekit`（`194,620 B`，QNX ARMv7 HAP-IP，**本版同源重编**：35 配件独立 `ClimateAC` 制冷开关 + 方向盘加热百分比对齐）：`7932fd46a49cfba3534d235137ba3161583a3f0da7c32676d41c3440b1b1af2a`
-  - `cl_probe.so`（`50,984 B`，与 `v25.0` 一致）：`76d440bd26f9f95b07b2ba16882f9ce05eaa36042f2dc83b6baf6a775d047666`
-  - `vhpatch` / `vhpatch_carlife`（`63,048 B`，与 `v25.0` 一致）：`e897a991e3a56e90564fe72214032f8e3318c860f4f69c2470d70b4b092a67ea`
-  - `carlife_probe.so`（`29,992 B`，与 `v25.0` 一致）：`22db73b8e96017da6fdc9d677c62f1b420ec2302d9adad092f405ffe89038963`
-  - `VWPopupFilter.jar`（`6,166 B`，98 槽/让权，与 `v25.0` 一致）：`065c6c6b0f55257ac8bd3bf8c3461479299b6cc33ee89d4e24c61899e3b38db1`
-  - `ultra_dual_theme.js`（`17,975 B`，与 `v25.0` 一致）：`1e7ab13268ad2e617ba220c83ad0cdfd0535205d77a59128fa7cd0bc68a70a2f`
-  - `vinyl_music_theme.js`（`16,194 B`，与 `v25.0` 一致）：`d142ac0abbf4600200c950af310140cc59482cb73b6cd9172dd112e0717e5d1d`
-  - `途锐全车AI控车.shortcut`（`22,404 B`，匿名签名）：`a5966ef6b610a8925c50d0079cf56133fc580e87cd8d34af6e97b2a1ab78b800`
-  - `途锐下车查车快照.shortcut`（`23,239 B`，匿名签名）：`91c297d5cd7afcd607e9b20d1f40533cd05a14d389e84450ae71335ff54e9778`
-  - 发布压缩包（`touareg-cn-carplay-mods-v25.3.zip`、`touareg-ota-v25.3.tar`）的精确 SHA-256 以 GitHub Release 附带的 **`SHA256SUMS.txt`** 与 OTA 包内官方签名清单 **`manifest.sha256`** 为准。
-
-</details>
-
 ## 历史版本归档
 
-`v25.2` 及更早（`v18` ～ `v25.2`）的完整历史更新日志已移至 **[`docs/CHANGELOG_ARCHIVE.md`](CHANGELOG_ARCHIVE.md)**。
+`v25.4` 及更早（`v18` ～ `v25.4`）的完整历史更新日志已移至 **[`docs/CHANGELOG_ARCHIVE.md`](CHANGELOG_ARCHIVE.md)**。

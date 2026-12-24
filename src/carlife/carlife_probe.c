@@ -57,7 +57,7 @@
 #endif
 
 #ifndef TOUAREG_VERSION
-#define TOUAREG_VERSION "v25.4.3"
+#define TOUAREG_VERSION "v25.5.0"
 #endif
 
 #define EXPORT __attribute__((visibility("default")))

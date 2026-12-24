@@ -3,6 +3,8 @@
 # (pushing a version tag also works). First runs the full pre-release verification gate, then cross-builds
 # the configurator from source, signs the offline OTA .tar with Ed25519 (requires secret OTA_SIGNING_KEY),
 # packs USB + licenses (tools/make_release.sh), and uploads .zip, .tar, and SHA256SUMS.txt.
+# Fork releases are supported too: only the upstream repository syncs assets to the CNB mirror.
+# If a fork has no OTA_SIGNING_KEY secret, it publishes the full USB .zip only (no unsigned OTA).
 name: release
 on:
   push:
@@ -59,17 +61,36 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: sh tools/configurator/build.sh "${TAG}"
-      - name: Pack USB folder, Ed25519-signed OTA & SHA256SUMS
-        run: sh tools/make_release.sh "${TAG}"
+      - name: Pack USB folder, OTA (when signed) & SHA256SUMS
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
           OTA_SIGNING_KEY_PEM: ${{ secrets.OTA_SIGNING_KEY }}
-      - name: Verify both OTA packages and the complete USB archive
+        run: |
+          if [ -n "${OTA_SIGNING_KEY_PEM:-}" ]; then
+            sh tools/make_release.sh "${TAG}"
+            echo "SIGNED_OTA=1" >> "$GITHUB_ENV"
+          else
+            if [ "$GITHUB_REPOSITORY" = "a78c7/touareg-cn-carplay-mods" ]; then
+              echo "ERROR: upstream releases require the OTA_SIGNING_KEY secret" >&2
+              exit 1
+            fi
+            echo "No OTA_SIGNING_KEY in this fork: publishing the full USB package only"
+            sh tools/make_release.sh "${TAG}" --unsigned-dev
+            rm -f "touareg-ota-${TAG}.tar" "touareg-ota-plus-${TAG}.tar"
+            sha256sum "touareg-cn-carplay-mods-${TAG}.zip" > SHA256SUMS.txt
+            echo "SIGNED_OTA=0" >> "$GITHUB_ENV"
+          fi
+      - name: Verify the complete USB archive
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           sha256sum -c SHA256SUMS.txt
           unzip -tq "touareg-cn-carplay-mods-$TAG.zip"
+      - name: Verify both signed OTA packages
+        if: env.SIGNED_OTA == '1'
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
           python3 -B - <<'PY'
           import hashlib, os, runpy
           from pathlib import Path
@@ -93,19 +114,28 @@ jobs:
           fi
           awk -v t="## $TAG" '$0==t{f=1;next} /^## /{f=0} f' docs/RELEASE_NOTES.md > notes.md
           grep -q '[^[:space:]]' notes.md || { echo "Missing release notes for $TAG" >&2; exit 1; }
+          ASSETS=("touareg-cn-carplay-mods-$TAG.zip" "SHA256SUMS.txt")
+          if [ "$SIGNED_OTA" = "1" ]; then
+            ASSETS+=("touareg-ota-$TAG.tar" "touareg-ota-plus-$TAG.tar")
+            printf '\n---\n\n**本版附件**：完整 U 盘包 + 两个 Ed25519 签名 OTA 包。\n' >> notes.md
+          else
+            printf '\n---\n\n**本版附件**：仅完整 U 盘包（本仓库未配置 OTA 签名密钥，不提供签名 OTA / 在线升级；请用 U 盘安装）。\n' >> notes.md
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "touareg-cn-carplay-mods-$TAG.zip" "touareg-ota-$TAG.tar" "touareg-ota-plus-$TAG.tar" "SHA256SUMS.txt" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
             case "$TAG" in
               *-*)
-                gh release create "$TAG" "touareg-cn-carplay-mods-$TAG.zip" "touareg-ota-$TAG.tar" "touareg-ota-plus-$TAG.tar" "SHA256SUMS.txt" --target "$GITHUB_SHA" --title "$TAG (Pre-release)" --notes-file notes.md --prerelease
+                gh release create "$TAG" "${ASSETS[@]}" --target "$GITHUB_SHA" --title "$TAG (Pre-release)" --notes-file notes.md --prerelease
                 ;;
               *)
-                gh release create "$TAG" "touareg-cn-carplay-mods-$TAG.zip" "touareg-ota-$TAG.tar" "touareg-ota-plus-$TAG.tar" "SHA256SUMS.txt" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest
+                gh release create "$TAG" "${ASSETS[@]}" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest
                 ;;
             esac
           fi
       - name: Sync Tag & Release assets to CNB (China mirror)
+        # The CNB target is the upstream a78c7 mirror; a fork release must not try to push to it.
+        if: ${{ github.repository == 'a78c7/touareg-cn-carplay-mods' }}
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}

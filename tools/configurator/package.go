@@ -759,6 +759,7 @@ type applyReq struct {
 	Dash     dashConf          `json:"dash"`
 	V23      v23ApplyReq       `json:"v23"`
 	Wifi     wifiReq           `json:"wifi"`
+	Cloud    cloudReq          `json:"cloud"`
 }
 
 // validateCloudChoice enforces that 云·途锐 uses either the stock cluster telemetry
@@ -806,6 +807,11 @@ func validate(r applyReq) error {
 	}
 	if err := validateCloudChoice(r.Features); err != nil {
 		return err
+	}
+	if r.Features["cloudtouareg"] == "install" {
+		if err := validateCloudConfig(r.Cloud); err != nil {
+			return err
+		}
 	}
 	if len(r.Dash.Items) > maxRows {
 		return fmt.Errorf("信息框最多 %d 项", maxRows)
@@ -864,6 +870,15 @@ func (p pkg) apply(r applyReq) ([]string, wifiApplyOut, error) {
 			}
 			log = append(log, wlog...)
 			wout = wo
+		}
+	}
+	if r.Features["cloudtouareg"] == "install" {
+		if loc, _ := p.location("VW_CloudProbe"); loc != "" {
+			if err := p.writeCloud(r.Cloud); err != nil {
+				return log, wout, fmt.Errorf("写入云·途锐云端配置失败：%v", err)
+			}
+			host, _, _ := normalizeCloudURL(r.Cloud.URL)
+			log = append(log, "云·途锐云端："+host+"（DEVICE_KEY 已写入 probe.conf，请勿外传 U 盘或配置截图）")
 		}
 	}
 	if r.Features["cluster"] == "install" {

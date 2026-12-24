@@ -234,6 +234,14 @@ func (p pkg) verifyContents() verifyReport {
 			rep.Errors = append(rep.Errors, "已开启「开机自动连手机热点（auto_bcm2）」，但缺少 wpa.conf 热点配置，请至少填写 1 个手机热点或关闭 auto_bcm2")
 		}
 	}
+	if rep.States["cloudtouareg"] == "install" {
+		cs := p.readCloud()
+		if !isFile(p.cloudConfPath()) {
+			rep.Errors = append(rep.Errors, "已选装「云·途锐」，但缺少云端地址/DEVICE_KEY 配置，请打开「改装设置 → ④ 云·途锐」填写并保存")
+		} else if err := validateCloudConfig(cloudReq{URL: cs.URL, DeviceKey: cs.DeviceKey}); err != nil {
+			rep.Errors = append(rep.Errors, "已选装「云·途锐」，但 probe.conf 的云端配置无效："+err.Error()+"；请打开「改装设置 → ④ 云·途锐」重新填写并保存")
+		}
+	}
 
 	if rep.MacJunk > 0 {
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf("发现 %d 个 Mac 隐藏文件（._* / .DS_Store），可能干扰车机升级程序，请加 --clean 清理", rep.MacJunk))
@@ -286,7 +294,8 @@ func printCLIUsage(w io.Writer) {
   --json                 以 JSON 格式输出结果
 
 可用功能 ID：
-  fullscreen, carplay, aa, carlife, hud, cluster, voice, siri, wifi5gfix, nobtauth, nosimpopup, wifi
+  fullscreen, carplay, aa, carlife, hud, cluster, voice, siri, wifi5gfix, nobtauth, nosimpopup, wifi, cloudtouareg, cloudsense
+  （云·途锐的云端地址与 DEVICE_KEY 请在图形界面「④ 云·途锐」填写并保存）
 `, version)
 }
 
@@ -563,6 +572,17 @@ func runCLI(args []string) int {
 			logs = append(logs, "自动补齐前置依赖：hud（导航上 HUD）")
 		}
 		want["hud"] = "install"
+	}
+	if want["cloudtouareg"] == "install" {
+		if want["cluster"] == "install" {
+			want["cloudsense"] = "skip"
+		} else if want["cloudsense"] != "install" {
+			want["cloudsense"] = "install"
+			logs = append(logs, "自动补齐云·途锐采集依赖：cloudsense（轻量只读采集）")
+		}
+	} else if want["cloudsense"] == "install" {
+		want["cloudsense"] = "skip"
+		logs = append(logs, "提示：cloudsense 只在选装云·途锐时启用，已设为不处理")
 	}
 	for id, requested := range explicit {
 		if want[id] != requested {

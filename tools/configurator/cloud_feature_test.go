@@ -1,13 +1,20 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
-func cloudReq() applyReq {
+func baseCloudApplyReq() applyReq {
 	f := map[string]string{}
 	for _, ft := range features {
 		f[ft.ID] = "skip"
 	}
 	return applyReq{Features: f}
+}
+
+func validCloudReq() cloudReq {
+	return cloudReq{URL: "https://garage.example.com", DeviceKey: strings.Repeat("ab", 32)}
 }
 
 func TestCloudFeaturesRegistered(t *testing.T) {
@@ -23,8 +30,9 @@ func TestCloudFeaturesRegistered(t *testing.T) {
 
 func TestCloudChoiceModes(t *testing.T) {
 	// standalone cloud: light collector auto-required
-	r := cloudReq()
+	r := baseCloudApplyReq()
 	r.Features["cloudtouareg"] = "install"
+	r.Cloud = validCloudReq()
 	if err := validate(r); err == nil {
 		t.Fatal("standalone cloud without cloudsense must fail")
 	}
@@ -34,10 +42,11 @@ func TestCloudChoiceModes(t *testing.T) {
 	}
 
 	// with cluster: stock telemetry, cloudsense must not be installed
-	r = cloudReq()
+	r = baseCloudApplyReq()
 	r.Features["hud"] = "install"
 	r.Features["cluster"] = "install"
 	r.Features["cloudtouareg"] = "install"
+	r.Cloud = validCloudReq()
 	if err := validate(r); err != nil {
 		t.Fatalf("cloud with cluster: %v", err)
 	}
@@ -47,7 +56,7 @@ func TestCloudChoiceModes(t *testing.T) {
 	}
 
 	// cloudsense alone is not allowed
-	r = cloudReq()
+	r = baseCloudApplyReq()
 	r.Features["cloudsense"] = "install"
 	if err := validate(r); err == nil {
 		t.Fatal("cloudsense alone must fail")

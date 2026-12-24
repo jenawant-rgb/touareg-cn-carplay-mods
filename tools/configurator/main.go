@@ -53,6 +53,7 @@ type stateResp struct {
 	DashFound bool              `json:"dashFound"`
 	V23       v23State          `json:"v23"`
 	Wifi      wifiState         `json:"wifi"`
+	Cloud     cloudState        `json:"cloud"`
 	MacJunk   int               `json:"macJunk"`
 	UsbMode   string            `json:"usbMode"` // "flash" (Data/Meta: inserting it flashes) or "record" (_Data/_Meta + drive_logs)
 	Errors    []string          `json:"errors"`
@@ -96,6 +97,7 @@ func (p pkg) state() stateResp {
 	s.Dash, s.DashFound = p.readDash()
 	s.V23 = p.readV23()
 	s.Wifi = p.readWifi()
+	s.Cloud = p.readCloud()
 	s.MacJunk = len(p.macJunk())
 	s.UsbMode = p.usbMode()
 	return s

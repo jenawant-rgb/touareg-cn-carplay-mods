@@ -5,7 +5,7 @@
 <p><img align="right" src="docs/img/wechat_reward_card.jpg" alt="谢谢老板的香烟" width="126">适用于 2019–2023 款中规途锐（15 寸中控大屏 + 12 寸全液晶仪表）<br><b>云·途锐 私有只读车况云端</b> · <b>Siri 语音控全车</b> · 15 寸满屏无线 CarPlay · 12 寸越野/大字黑胶仪表 · 手机统一「途锐中控」· 一根 U 盘免拆直刷，全套免费开源。</p>
 
 <p>
-  <a href="https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest"><b>下载最新版 (v25.4.3)</b></a> ·
+  <a href="https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest"><b>下载最新版 (v25.5.0)</b></a> ·
   <a href="https://cnb.cool/a78c7/touareg-cn-carplay-mods/-/releases"><b>国内镜像 (CNB)</b></a> ·
   <a href="#cloud-touareg"><b>云·途锐</b></a> ·
   <a href="#能不能装">能不能装</a> ·
@@ -16,7 +16,7 @@
   <a href="docs/README.en.md">English</a> / <a href="docs/README.de.md">Deutsch</a>
 </p>
 
-<p><a href="https://github.com/a78c7/touareg-cn-carplay-mods/releases"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/downloads.svg" alt="累计下载"></a>&nbsp;&nbsp;<a href="https://github.com/a78c7/touareg-cn-carplay-mods/stargazers"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/stars.svg" alt="累计标星"></a>&nbsp;&nbsp;<a href="https://touareg-likes.pages.dev/like"><img src="https://touareg-likes.pages.dev/badge.svg" alt="点个赞（免登录）"></a></p>
+<p><a href="https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/downloads.svg" alt="累计下载"></a>&nbsp;&nbsp;<a href="https://github.com/a78c7/touareg-cn-carplay-mods/stargazers"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/stars.svg" alt="累计标星"></a>&nbsp;&nbsp;<a href="https://touareg-likes.pages.dev/like"><img src="https://touareg-likes.pages.dev/badge.svg" alt="点个赞（免登录）"></a></p>
 
 </div>
 
@@ -31,6 +31,9 @@
 > [!TIP]
 > **华为 / 安卓车主免盒子投屏推荐（车友独立开源 · 与本套件共存）**  
 > 本套件主打苹果 CarPlay 与全车仪表/控车增强；如果你用**小米、OPPO、vivo、三星、荣耀**等安卓机，可以直接刷车友 [luanqibazao0123-bot](https://github.com/luanqibazao0123-bot) 开源的 **[touareg-iccoa（原生 ICCOA CarLink）](https://github.com/luanqibazao0123-bot/touareg-iccoa)**（插线即用，加一根 RTL8761B 蓝牙棒就能无线投屏），用**华为 / 荣耀鸿蒙手机**的可以刷他的 **[touareg-hicar-wired（原生有线华为 HiCar）](https://github.com/luanqibazao0123-bot/touareg-hicar-wired)**（插前排 USB 口直接 60 帧硬解投屏）。两套都免买外接盒子、支持单 U 盘直刷和一键卸载，和本套件及原厂 CarPlay 互不冲突（属第三方独立项目，安装与问题反馈请前往对应仓库）。
+
+> [!IMPORTANT]
+> **本仓库的 v25.5.0（含云·途锐）只在这里发布**：下载请用本仓库 Releases 的完整 U 盘包。车机内置「软件更新」和 CNB 镜像仍指向上游原项目，不会出现本版。
 
 ---
 
@@ -47,10 +50,8 @@
 - **只读私有车况云端 · 手机随时看车**：车机把最后一次车况快照上传到你自己的「云·途锐」服务端（仓库自带完整后端 + Docker Compose 私有部署 + PWA）；手机浏览器打开即可看车，WebSocket 实时刷新，支持密码与 Face ID（通行密钥）登录。**只读，不控车、不阻止休眠**；不上传 VIN、语音或任何凭据；位置只来自车机 GNSS（用于行程轨迹与最近停车地点），不读手机定位。
 - **车况一屏掌握**：预计续航 / 剩余油量 / 累计里程、四轮胎压、车内 / 车外 / 机油温度、车门 / 车窗 / 天窗 / 后备箱 / 门锁、停车位置（高德地图）与最近停车地点历史；未知字段明确显示「—」，不拿 0 或「已关闭」冒充读数。
 - **行程与长期用车记录**：每次行程可查轨迹、起终点、均速 / 最高车速、油量续航变化、温度、胎压与驾驶画像（怠速占比、明显加减速、机油升温）；还有本周里程 / 油耗、近 7 个有记录日里程、加油统计、胎压多日趋势与慢漏气提示、保养里程提醒、12V 电压试采，以及低油量 / 低胎压 / 忘关门窗的应用内提醒。
-- **两种采集 · 配置器自动切换**：只选「云·途锐」→ 自动带上内置轻量只读采集（`CloudSense`，不依赖 HUD / 仪表 / CarPlay，轻量模式已实车验证）；同时选了仪表地图 / HUD → 自动复用现有 52 项遥测，不重复订阅。互斥关系由配置器硬校验，不需要手改配置。
+- **两种采集 · 配置器自动切换**：只选「云·途锐」→ 自动带上内置轻量只读采集（`CloudSense`，不依赖 HUD / 仪表 / CarPlay，轻量模式已实车验证）；同时选了仪表地图 / HUD → 自动复用现有 52 项遥测，不重复订阅（该模式尚未实车复测）。互斥关系由配置器硬校验，不需要手改配置。选装后在 **「④ 云·途锐」** 填 HTTPS 云端地址与 `DEVICE_KEY`，保存时自动生成上传配置 `probe.conf`。
 - **立即体验**：按 [`cloud/README.md`](cloud/README.md) 可本地 `DEMO=1` 零设备跑模拟数据「云·途锐」，或 Docker Compose 自建私有云端；完整设计、字段合同与实车验证记录见 [`docs/10`](docs/10-云·途锐.md)。界面里的「模拟车控」只在演示模式出现，实车部署不提供车控。
-
-> **发版提示**：云·途锐 是本次扩展的新增模块，目前在本仓库源码与 U 盘配置器中；Releases 里的 v25.4.3 安装包尚未包含，请以含本次扩展的新版发版包为准。
 
 ---
 
@@ -110,7 +111,7 @@
 
 - ✅ **能装**：**2019–2023 款中规改款前途锐 CR**（必须同时带 **MH2p 15 寸中控大屏 + 12 寸全液晶仪表**）。原车任意 P 版系统免升级直刷，不匹配项自动跳过。
 - ❌ **不能装**：9.2 寸小屏 + 机械指针的领航（特别）版、2025–2026 款中规改款新途锐、欧版 2024+ 改款、老款二代途锐（7P）。
-- **云·途锐可独立选装**：只装它就会自动启用内置轻量只读采集（不依赖 HUD / 仪表 / CarPlay）；如果同时装了仪表地图 / HUD，则自动复用现有遥测。云端服务端需按 [`cloud/README.md`](cloud/README.md) 另外私有部署。
+- **云·途锐可独立选装**：只装它就会自动启用内置轻量只读采集（不依赖 HUD / 仪表 / CarPlay）；如果同时装了仪表地图 / HUD，则自动复用现有遥测。云端服务端需按 [`cloud/README.md`](cloud/README.md) 另外私有部署；选装后在配置器 **「④ 云·途锐」** 填云端地址与 `DEVICE_KEY`。
 
 **装前 4 条注意：**
 
@@ -134,19 +135,19 @@
 <br>
 
 1. **准备全新空白 U 盘**：准备一个 **32 GB 以内、FAT32 格式** 的空白 U 盘（新盘通常默认即是，程序顶部会自动核查；请勿往旧安装盘或行车记录盘上覆盖解压）。
-2. **下载并解压到根目录**：在 **[Releases](https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest)** 展开 Assets 下载 **`touareg-cn-carplay-mods-v25.4.3.zip`**（别点最底下的 `Source code`），把解压出的全部文件 **直接放在 U 盘第一层**，不要多套文件夹。
-   - **防误刷提示**：`v25.4+`（含 `v25.4.3`）解压后初始显示 `__PendingData` 和 `__PendingMeta`（未配置不会误触发刷机），运行下方「改装设置」保存并自检通过后才会自动生成成对的 `Data`、`Meta`（**切勿手动改名**）。
+2. **下载并解压到根目录**：在 **[Releases](https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest)** 展开 Assets 下载 **`touareg-cn-carplay-mods-v25.5.0.zip`**（别点最底下的 `Source code`），把解压出的全部文件 **直接放在 U 盘第一层**，不要多套文件夹。
+   - **防误刷提示**：`v25.4+`（含 `v25.5.0`）解压后初始显示 `__PendingData` 和 `__PendingMeta`（未配置不会误触发刷机），运行下方「改装设置」保存并自检通过后才会自动生成成对的 `Data`、`Meta`（**切勿手动改名**）。
 3. **运行「改装设置」并保存（必做）**：双击 U 盘里的 `改装设置（Windows）.exe` 或 `改装设置（Mac）.command`，刚打开时全部模块默认未选，在顶栏按需二选一：
    - **「一键选：驾驶推荐全套」**（稳妥经典）：全屏/无线 CarPlay + 导航上 HUD + 仪表地图 + `8080` 无线控制台（不含 HomeKit 控车，不改动启停/360）；
    - **「一键选：满血全功能」**：在推荐全套基础上叠加 **「Siri / 家庭控车（99 槽）」** 并预置 **Ultra 双主题大字皮肤**（越野仪表自动展开默认开启，启停/360 仍默认关闭，可在页面顶部高亮的 **「原车便利增强」** 按需勾选，或上车后在 `http://touareg.local:8080` → **「设置」** 随时热开关）。
-   - **要「云·途锐」？** 在 `① 选装功能` 勾选 **云·途锐**（两档一键预设默认不含）。只勾它时配置器会自动启用内置轻量只读采集；同时勾选仪表地图 / HUD 则自动复用现有遥测。云端服务端另按 [`cloud/README.md`](cloud/README.md) 私有部署（自带 Docker Compose、PWA 与车机上传端）。
+   - **要「云·途锐」？** 在 `① 选装功能` 勾选 **云·途锐**（两档一键预设默认不含），再到 **「④ 云·途锐」** 填 HTTPS 云端地址和 `DEVICE_KEY`（云端 `.env` 里的设备写入密钥）。只勾它时配置器会自动启用内置轻量只读采集；同时勾选仪表地图 / HUD 则自动复用现有遥测。云端服务端另按 [`cloud/README.md`](cloud/README.md) 私有部署（自带 Docker Compose、PWA 与车机上传端）；保存时配置器自动生成 `probe.conf`。
    - 设好 6～16 位 `8080` 管理口令后点右下角 **「保存到 U 盘」**，确认提示保存成功且根目录生成成对的 `Data`、`Meta`（首次打开如遇拦截：Windows 点「更多信息 → 仍要运行」；Mac 在「系统设置 → 隐私与安全性」点「仍要打开」）。
 4. **上车插盘自动完成**：安全弹出 U 盘 → 通风处停稳车辆并保持供电 → 插进**前排扶手箱或中控下方的数据 USB 口**（后排仅充电不可用，勿接转接头或延长线）。等约 10 秒车机自动重启安装，**等提示移除介质后再拔盘**，重启后逐项确认生效。
 
 > [!NOTE]
 > **老用户免插盘无线升级（已装 `8080` 控制台）**：
-> - **已装 `v25.4+`**：连 CarPlay 打开 `http://touareg.local:8080` → **「设置 → 软件更新」**，手机自动国内直连下载并传给车机（默认正式版，测试版自选），完成后停车手动重启；已完整装有 Siri / 家庭控车的车辆可用扩展包 `touareg-ota-plus-v25.4.3.tar` 补齐更新。
-> - **已装 `v22.1–v25.3`**：在 [Releases](https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest) 下载官方签名兼容包 `touareg-ota-v25.4.3.tar`，在「设置 → 无线升级 (OTA)」或旧版「运维」手动上传并停车重启（重启后即可使用新版在线更新或再上传扩展包补齐控车）。首次装、增删模块或更新 CarLife / 电脑工具请走上方完整 `.zip`。
+> - **已装 `v25.4+`**：连 CarPlay 打开 `http://touareg.local:8080` → **「设置 → 软件更新」**，手机自动国内直连下载并传给车机（默认正式版，测试版自选），完成后停车手动重启；已完整装有 Siri / 家庭控车的车辆可用扩展包 `touareg-ota-plus-v25.5.0.tar` 补齐更新。
+> - **已装 `v22.1–v25.3`**：在 [Releases](https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest) 下载官方签名兼容包 `touareg-ota-v25.5.0.tar`，在「设置 → 无线升级 (OTA)」或旧版「运维」手动上传并停车重启（重启后即可使用新版在线更新或再上传扩展包补齐控车）。首次装、增删模块或更新 CarLife / 电脑工具请走上方完整 `.zip`。
 
 > [!IMPORTANT]
 > 首次刷「全屏 CarPlay」时，车机黑底白字 `DO NOT PAY FOR THIS SOFTWARE` 画面会因校验 14 MB 原厂皮肤包而**静止停留 1～3 分钟**，属正常现象，期间**千万不要晃动、拔出 U 盘或熄火**。
@@ -180,7 +181,7 @@
 
 | 功能 | 默认状态 | 电脑端「改装设置」精确入口 | 手机 `8080` / `:6001` 精确入口 |
 | :--- | :---: | :--- | :--- |
-| **云·途锐（只读车况云端）** | 默认关闭<br>（独立选装） | `① 选装功能` → **云·途锐**（只选它自动带「云·途锐 · 轻量采集」；同选仪表地图/HUD 则自动复用遥测） | 先按 [`cloud/README.md`](cloud/README.md) 私有部署服务端；手机浏览器打开你的 HTTPS 域名登录（可添加到主屏幕、Face ID 登录） |
+| **云·途锐（只读车况云端）** | 默认关闭<br>（独立选装） | `① 选装功能` → **云·途锐**，再到 **「④ 云·途锐」** 填云端地址与 `DEVICE_KEY`（只选它自动带「云·途锐 · 轻量采集」；同选仪表地图/HUD 则自动复用遥测） | 先按 [`cloud/README.md`](cloud/README.md) 私有部署服务端；手机浏览器打开你的 HTTPS 域名登录（可添加到主屏幕、Face ID 登录） |
 | **Siri / 家庭 35 配件控车** | 默认关闭 | `① 选装功能` → **Siri / 家庭控车**（或顶栏点 **「一键选：满血全功能」**） | 装/卸走 U 盘配置器；刷完在 iPhone「家庭」新建 **「途锐」** 配对 `TouaregAC`（`202-61-129`），Safari 开 **`http://touareg.local:8080`** → **「控车」**（未装 8080 时开 `:6001`）遥控、看机油液位/保养并下 3 条快捷指令 |
 | **越野仪表 / Ultra 大字 / 黑胶皮肤** | 越野自动展开默认开<br>皮肤引擎按需开 | `② 仪表盘与皮肤` → **仪表皮肤预设 & 自定义皮肤** 下拉选择、越野自动弹出 & 无流待机皮肤（点「满血全功能」自动预置 Ultra 皮肤） | `http://touareg.local:8080` → **仪表** 切换皮肤或上传 `.js` 热试跑/固化；**设置** 开关 `越野模式自动展开越野仪表` / `无地图流待机皮肤` |
 | **原车地图透明叠加信息框** | 默认关闭 | `② 仪表盘与皮肤` → 勾选 `原车地图叠加信息框`（可选叠加 `切回原车地图时继续保留信息框`） | `http://touareg.local:8080` → **设置** → 勾选 `原车地图叠加信息框` / `切回原车地图继续叠加` |
@@ -200,7 +201,7 @@
   - **统一网页遥控、3 条快捷指令与安全边界**：连 CarPlay 后在 Safari 打开 **`http://touareg.local:8080`**（→「控车」，未装 `8080` 时仍可直连 **`http://touareg.local:6001/`**）可触控全车、查看机油液位/保养并一键下载 **`查车况`**、**`途锐控车`**（原 `途锐全车AI控车` 仍兼容）与 **`途锐下车查车快照`**（亦可在发布包 `iPhone快捷指令/` AirDrop 导入）。车窗/天窗/车门/后备箱 100% **纯只读忘关检测**（零解锁/升降窗能力，数据可能不全请停车确认实车）；仅车机私有 CarPlay 链路可达，非 Apple MFi 官方认证配件；空悬/驾驶模式行车限速由代码护栏与原车 ECU 双重负责，行车切勿分心操作。
 - **方向盘按键与内置越野 / 自定义皮肤**：在 CarPlay 仪表在位时，**方向盘上下键（▲/▼）直接切皮肤**（含内置纯黑原厂风格越野仪表、Ultra 大字皮肤与黑胶皮肤），**双击 `OK` 键 0 延迟秒切原车地图**（自动越野页下双击退出越野；切回原车地图后上下键自动恢复原车缩放）。支持通过 `v23皮肤模板/` 与 [`tools/preview/index.html`](tools/preview/index.html) 自制 30fps 皮肤并分享到 **[讨论区「自制包与皮肤分享」](https://github.com/a78c7/touareg-cn-carplay-mods/discussions/categories/%E8%87%AA%E5%88%B6%E5%8C%85%E4%B8%8E%E7%9A%AE%E8%82%A4%E5%88%86%E4%BA%AB)**（只加载可信脚本，第三方包风险自负）；10Hz 传感器 CSV 录制可在「改装设置 → ④ U 盘工具」用专用记录盘切换（确认根目录无 `Data`/`Meta`）。
 - **免插盘无线升级（OTA）与一键无损卸载**：
-  - `v25.4+` 直接在 `8080 → 设置 → 软件更新` 手机国内直连在线升级（支持 Ed25519 签名校验 + 一键回滚）；`v22.1–v25.3` 先手动上传 `touareg-ota-v25.4.3.tar` 并重启，完整装有 Siri / 家庭控车的可再用 `touareg-ota-plus-v25.4.3.tar` 补齐更新；更早版本或首次选装/增删功能请下载 `.zip` 走 U 盘配置器刷一次。
+  - `v25.4+` 直接在 `8080 → 设置 → 软件更新` 手机国内直连在线升级（支持 Ed25519 签名校验 + 一键回滚）；`v22.1–v25.3` 先手动上传 `touareg-ota-v25.5.0.tar` 并重启，完整装有 Siri / 家庭控车的可再用 `touareg-ota-plus-v25.5.0.tar` 补齐更新；更早版本或首次选装/增删功能请下载 `.zip` 走 U 盘配置器刷一次。
   - 打开「改装设置」把要移除的功能点为「卸载」，核对联动项保存后插车刷一次即可原样还原（卸载「导航上 HUD」会同步卸载依赖它的仪表地图、短按 Siri 与部分弹窗过滤；**`v25.4+` 卸载 99 槽位「Siri / 家庭控车」默认保留家庭配对**，转让车辆前请先按 [`docs/09`](docs/09-Siri与家庭控车.md) 解除配对；卸载控制台会丢失升级备份）。
 - **车型差异、安卓投屏与欧版同平台**：
   - 俯仰/侧倾角需原车带空气悬架（无空悬自动隐藏）；自动关启停与转向/雷达 360 自动识别硬件，无对应配置自动跳过；油箱容积默认 90 L（插混可改 76 L、欧规 75 L）；挡位齿比按 3.0T 标定。连续异常自动安全切回原车状态，`8080` 车速 > 3 km/h 自动只读；**行车期间严禁操作车机或手机控制台，车速与告警灯以原车仪表为准**。

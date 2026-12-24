@@ -74,7 +74,7 @@
 #define WPA_CTRL_IDS_PATH   "/tmp/wpa_ctrl_netids"
 
 #ifndef NETD_VERSION
-#define NETD_VERSION "v25.4.3"
+#define NETD_VERSION "v25.5.0"
 #endif
 
 static int g_dry_test = 0;

@@ -4,6 +4,15 @@
 
 > **当前状态（2026-12-24）**：最新设计、字段合同与实车结果见 [`docs/10-云·途锐.md`](../docs/10-云·途锐.md)。
 
+## 在「改装设置」填写云端地址和 DEVICE_KEY（v25.5.0+）
+
+U 盘夹带的「改装设置」在选装 **云·途锐** 后会出现 **「④ 云·途锐」** 页，填写两项即可，不需要手改配置文件：
+
+- **云端地址**：你的云·途锐 HTTPS 源站，例如 `https://garage.example.com`（可带端口；可省略 `https://`，不要带路径、参数或账号）。
+- **DEVICE_KEY**：部署云端时写到服务器 `.env` 的设备写入密钥，在服务器上 `grep '^DEVICE_KEY=' .env` 可查看。它和车主登录密码不是同一个值。
+
+保存后配置器会在 `VW_CloudProbe` 模块里生成 `probe.conf`（`cloud_host`、端口 443、`use_tls=1`、`run_uid=1065`、`interval=5`、`local_snapshot_file=/tmp/cloudsense_snapshot.json`、`bind_interface=ecm1` 与 `token`）。只装云·途锐时还会自动带上 `VW_CloudSense` 轻量只读采集；与仪表地图 / HUD 同装时按配置器的互斥规则切换采集源。`probe.conf` 含密钥，不要提交、截图或把整块 U 盘发给别人。
+
 ## 在 Mac 上运行
 
 以下命令在仓库的 cloud 目录中执行。使用 Python 3.12 和 Node 22。

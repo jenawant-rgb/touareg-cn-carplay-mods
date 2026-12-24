@@ -5,7 +5,7 @@
 <p><img align="right" src="img/wechat_reward_card.jpg" alt="WeChat Tip QR Code (Optional)" width="126">For 2019–2023 China-spec VW Touareg CR (15" Discover Premium + 12" Digital Cockpit)<br><b>Cloud Touareg Private Read-Only Car-Status Cloud</b> · <b>Siri / HomeKit Full-Car Voice Control</b> · 15" Fullscreen Wireless CarPlay · 12" Off-Road &amp; Vinyl Cockpit · Unified Mobile Portal · Single USB flash, 100% free &amp; open source.</p>
 
 <p>
-  <a href="https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest"><b>Download Latest (v25.4.3)</b></a> ·
+  <a href="https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest"><b>Download Latest (v25.5.0)</b></a> ·
   <a href="#cloud-touareg"><b>Cloud Touareg</b></a> ·
   <a href="#compatibility">Compatibility</a> ·
   <a href="#4-step-install">4-Step Install</a> ·
@@ -14,7 +14,7 @@
   <a href="../README.md">中文</a> / <a href="README.de.md">Deutsch</a>
 </p>
 
-<p><a href="https://github.com/a78c7/touareg-cn-carplay-mods/releases"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/downloads.svg" alt="Total Downloads"></a>&nbsp;&nbsp;<a href="https://github.com/a78c7/touareg-cn-carplay-mods/stargazers"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/stars.svg" alt="GitHub Stars"></a>&nbsp;&nbsp;<a href="https://touareg-likes.pages.dev/like"><img src="https://touareg-likes.pages.dev/badge.svg" alt="Likes"></a></p>
+<p><a href="https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/downloads.svg" alt="Total Downloads"></a>&nbsp;&nbsp;<a href="https://github.com/a78c7/touareg-cn-carplay-mods/stargazers"><img src="https://raw.githubusercontent.com/a78c7/touareg-cn-carplay-mods/refs/heads/badges/stars.svg" alt="GitHub Stars"></a>&nbsp;&nbsp;<a href="https://touareg-likes.pages.dev/like"><img src="https://touareg-likes.pages.dev/badge.svg" alt="Likes"></a></p>
 
 </div>
 
@@ -29,6 +29,9 @@
 > [!TIP]
 > **Dongle-Free Android / Huawei Projection (Community Open-Source · Coexists with This Suite)**  
 > This suite focuses on Apple CarPlay, Digital Cockpit & vehicle control. If you use **Xiaomi, OPPO, vivo, Samsung, Honor**, or other Android phones, check out community developer [luanqibazao0123-bot](https://github.com/luanqibazao0123-bot)'s **[touareg-iccoa (Native ICCOA CarLink)](https://github.com/luanqibazao0123-bot/touareg-iccoa)** (wired plug-and-play, plus wireless via an RTL8761B USB Bluetooth dongle); for **Huawei / Honor HarmonyOS** phones, check out **[touareg-hicar-wired (Native Wired HUAWEI HiCar)](https://github.com/luanqibazao0123-bot/touareg-hicar-wired)** (native 60fps hardware-decoded projection over the front USB port). Both require no external adapter box, support single-USB install/uninstall, and coexist cleanly with this suite and factory CarPlay (independent third-party projects — please open issues in their respective repos).
+
+> [!IMPORTANT]
+> **v25.5.0 (with Cloud Touareg) is published only in this repository**: download the full USB package from this repository's Releases. The in-car Software Update channel and CNB mirror still point to the original upstream project and do not include this release.
 
 ---
 
@@ -45,10 +48,8 @@
 - **Read-only private status cloud · check your Touareg from your phone**: The head unit uploads its latest snapshot to your own Cloud Touareg server (full backend + Docker Compose self-hosting + PWA included). Open it in your phone browser for live WebSocket refresh, with password and Face ID (passkey) sign-in. **Read-only: no vehicle control and no sleep interference**; no VIN, voice, or credentials are uploaded. Location comes only from the factory GNSS (trip tracks and recent parking spots) — your phone's location is never requested.
 - **Key status on one screen**: range / fuel / odometer, four tire pressures, cabin / outside / oil temperatures, doors / windows / sunroof / trunk / central lock, the parking spot on AMap and recent parking-spot history. Unknown values stay "—" instead of fake zeros or "closed".
 - **Trips & long-term ownership history**: per-trip track, start/end, average/max speed, fuel and range change, temperatures, tire pressures and a driving profile (idle share, hard acceleration/braking, oil warm-up); plus weekly distance/fuel economy, mileage for the last 7 recorded days, refuel statistics, a multi-day tire-pressure trend with slow-leak hints, service-interval reminders, a 12V voltage trial field, and in-app low-fuel / low-tire / open-window alerts.
-- **Two collectors, switched automatically by the Configurator**: choose Cloud Touareg only → the built-in lightweight read-only collector (`CloudSense`) is enabled automatically (no HUD / cluster / CarPlay required; lightweight mode verified in a real car); with Cluster Map / HUD also selected → the existing 52-metric telemetry is reused with no duplicate subscriptions. Mutual exclusion is enforced by the Configurator — no manual edits needed.
+- **Two collectors, switched automatically by the Configurator**: choose Cloud Touareg only → the built-in lightweight read-only collector (`CloudSense`) is enabled automatically (no HUD / cluster / CarPlay required; lightweight mode verified in a real car); with Cluster Map / HUD also selected → the existing 52-metric telemetry is reused with no duplicate subscriptions (that mode has not yet been re-verified in a car). Mutual exclusion is enforced by the Configurator — no manual edits needed. After selecting it, enter the HTTPS cloud URL and `DEVICE_KEY` in the **④ Cloud Touareg** tab; saving writes `probe.conf` automatically.
 - **Try it now**: follow [`cloud/README.md`](../cloud/README.md) for a zero-hardware local demo (`DEMO=1`, simulated data) or Docker Compose self-hosting; see [`docs/10`](10-云·途锐.md) for the design, field contract and in-car verification records. The "simulated car control" panel exists only in demo mode — real deployments expose no vehicle control.
-
-> **Release note**: Cloud Touareg is the new module from this extension and is currently available in this repository's source and USB Configurator; the existing v25.4.3 Release package does not include it yet — use a new release package that contains this extension.
 
 ---
 
@@ -108,7 +109,7 @@
 
 - ✅ **Supported**: **2019–2023 pre-facelift CN VW Touareg CR** with both **15" Discover Premium (MH2p)** and **12" Digital Cockpit**. Works on any factory P-series firmware with no upgrade required; incompatible patches auto-skip safely. *(Note: Configurator, phone UI, local voice commands, and Shortcuts are in Chinese.)*
 - ❌ **Not supported**: 9.2" + analog-gauge trims, 2025–2026 CN facelifted Touareg, EU 2024+ MIB3 facelift, and 2nd-gen Touareg (7P).
-- **Cloud Touareg is an independent option**: selecting it alone enables the built-in lightweight read-only collector (no HUD / cluster / CarPlay required); with Cluster Map / HUD also installed it reuses their telemetry automatically. The cloud server itself is deployed separately per [`cloud/README.md`](../cloud/README.md).
+- **Cloud Touareg is an independent option**: selecting it alone enables the built-in lightweight read-only collector (no HUD / cluster / CarPlay required); with Cluster Map / HUD also installed it reuses their telemetry automatically. The cloud server itself is deployed separately per [`cloud/README.md`](../cloud/README.md); after selection, enter the cloud URL and `DEVICE_KEY` in the Configurator's **④ Cloud Touareg** tab.
 
 **4 things to check first:**
 
@@ -132,19 +133,19 @@
 <br>
 
 1. **Prepare a clean USB drive**: Use a **new, empty ≤ 32 GB FAT32** flash drive (verified automatically at the top of the Configurator; never overwrite an old installation or logging drive).
-2. **Download & extract to root**: Grab **`touareg-cn-carplay-mods-v25.4.3.zip`** from **[Releases](https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest)** (expand Assets; do not pick `Source code`) and extract **everything directly to the top level of the USB drive**.
+2. **Download & extract to root**: Grab **`touareg-cn-carplay-mods-v25.5.0.zip`** from **[Releases](https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest)** (expand Assets; do not pick `Source code`) and extract **everything directly to the top level of the USB drive**.
    - **Safety note**: `v25.4+` packages extract with `__PendingData` and `__PendingMeta` so an unconfigured drive cannot accidentally trigger flashing. Saving in the Configurator below generates the active `Data` and `Meta` folders — **never rename them manually**.
 3. **Run the Configurator & save (required)**: Open `改装设置（Windows）.exe` or `改装设置（Mac）.command` (all modules start disabled) and pick one of the two top-bar presets:
    - **Recommended Driving Preset** (`一键选：驾驶推荐全套`): Fullscreen/Wireless CarPlay + HUD + Cluster Map + `8080` Wireless Console (classic & conservative; does not enable HomeKit or Start/Stop/360°).
    - **Max Full-Feature Preset** (`一键选：满血全功能`): Adds **Siri / HomeKit Control (slot 99)** and preloads the **Ultra Dual-Theme Large-Font Skin** (auto Off-Road HUD is on by default; Start/Stop & 360° remain off by default — toggle them in **OEM Convenience Assists** or anytime at `http://touareg.local:8080` → **Settings**).
-   - **Want Cloud Touareg?** Tick **Cloud Touareg** under `① Modules` (neither one-click preset includes it). On its own it auto-enables the built-in lightweight collector; with Cluster Map / HUD it reuses the existing telemetry. Deploy the separate cloud server per [`cloud/README.md`](../cloud/README.md) (includes Docker Compose, the PWA and the in-car uploader).
+   - **Want Cloud Touareg?** Tick **Cloud Touareg** under `① Modules` (neither one-click preset includes it), then enter the HTTPS cloud URL and `DEVICE_KEY` (the device-write key from the cloud `.env`) in **④ Cloud Touareg**. On its own it auto-enables the built-in lightweight collector; with Cluster Map / HUD it reuses the existing telemetry. Deploy the separate cloud server per [`cloud/README.md`](../cloud/README.md) (includes Docker Compose, the PWA and the in-car uploader); saving writes `probe.conf` automatically.
    - Set a 6–16 character console PIN and click **Save to USB** (`保存到 U 盘`). Confirm the success message and active `Data`/`Meta` folders. (Allow unsigned apps on first launch via Windows "More info → Run anyway" or macOS "Privacy & Security → Open Anyway".)
 4. **Flash in the car**: Safely eject the USB drive, park in a ventilated area with stable power, and plug it into a **front data USB port** (armrest or below center console; rear charging ports and hubs will not work). The head unit reboots automatically after ~10 seconds; **remove the USB drive when prompted** and verify each feature.
 
 > [!NOTE]
 > **Existing `8080` Console Users (Wireless OTA Upgrade)**:
-> - **On `v25.4+`**: Open `http://touareg.local:8080` → **Settings → Software Update (`软件更新`)** to download and transfer the signed update directly from your phone (stable by default, beta optional), then manually restart while parked. Vehicles with Siri / Apple Home fully installed can use `touareg-ota-plus-v25.4.3.tar` to update all 8 components.
-> - **On `v22.1–v25.3`**: Download the official signed `touareg-ota-v25.4.3.tar` from [Releases](https://github.com/a78c7/touareg-cn-carplay-mods/releases/latest) and upload it under **Settings → Offline Wireless OTA** (or legacy **Maintenance**), then restart while parked. For first installs, adding/removing modules, or updating CarLife / desktop tools, use the full `.zip` above.
+> - **On `v25.4+`**: Open `http://touareg.local:8080` → **Settings → Software Update (`软件更新`)** to download and transfer the signed update directly from your phone (stable by default, beta optional), then manually restart while parked. Vehicles with Siri / Apple Home fully installed can use `touareg-ota-plus-v25.5.0.tar` to update all 8 components.
+> - **On `v22.1–v25.3`**: Download the official signed `touareg-ota-v25.5.0.tar` from [Releases](https://github.com/jenawant-rgb/touareg-cn-carplay-mods/releases/latest) and upload it under **Settings → Offline Wireless OTA** (or legacy **Maintenance**), then restart while parked. For first installs, adding/removing modules, or updating CarLife / desktop tools, use the full `.zip` above.
 
 > [!IMPORTANT]
 > On the first install of **Fullscreen CarPlay**, the black `DO NOT PAY FOR THIS SOFTWARE` screen stays static for **1–3 minutes** while verifying the 14 MB factory skin package. This is normal — **do not touch, unplug the USB drive, or turn off the ignition**.
@@ -170,7 +171,7 @@ After CarPlay connects, press the right arrow on the steering wheel to switch th
 
 | Feature | Default | Desktop Configurator Path | Phone `8080` / `:6001` Path |
 | :--- | :---: | :--- | :--- |
-| **Cloud Touareg (read-only status cloud)** | Off<br>(separate option) | `① Modules` → **Cloud Touareg** (standalone auto-adds Cloud Touareg · Lightweight Collector; reuses telemetry with Cluster Map / HUD) | Deploy the server per [`cloud/README.md`](../cloud/README.md); open your HTTPS domain in a phone browser and sign in (Home Screen PWA, Face ID) |
+| **Cloud Touareg (read-only status cloud)** | Off<br>(separate option) | `① Modules` → **Cloud Touareg**, then enter the cloud URL and `DEVICE_KEY` in **④ Cloud Touareg** (standalone auto-adds Cloud Touareg · Lightweight Collector; reuses telemetry with Cluster Map / HUD) | Deploy the server per [`cloud/README.md`](../cloud/README.md); open your HTTPS domain in a phone browser and sign in (Home Screen PWA, Face ID) |
 | **Siri / HomeKit 35-item control** | Off | `① Modules` → **Siri / HomeKit Control** (or top bar **Max Full-Feature Preset**) | Install/uninstall via USB Configurator; pair `TouaregAC` (`202-61-129`) in a dedicated **"Touareg" Home**; open **`http://touareg.local:8080`** → **Car Control** (`:6001` if 8080 not installed) for controls, oil/service cards & 3 Shortcuts |
 | **Off-Road HUD / Ultra / Vinyl Skins** | Auto Off-Road On<br>Engine opt-in | `② Cluster & Skins` → **Cluster Skin Presets & Custom Skins**, auto Off-Road HUD & idle skin (`v23_idle`) | `http://touareg.local:8080` → **Cluster** for skin switch & `.js` hot-test/save; **Settings** for `offroad_auto` / `v23_idle` |
 | **Stock-Map Telemetry Overlay** | Off | `② Cluster & Skins` → enable `dash_overlay` (optional `dash_overlay_native` when toggling to stock map) | `http://touareg.local:8080` → **Settings** → `dash_overlay` / `dash_overlay_native` |
@@ -190,7 +191,7 @@ After CarPlay connects, press the right arrow on the steering wheel to switch th
   - **Unified remote, 3 Shortcuts & safety boundaries**: Open **`http://touareg.local:8080`** (→ **Car Control**, or **`http://touareg.local:6001/`** if `8080` is not installed) in Safari over CarPlay to control the car, check oil/service status, and download all 3 signed Shortcuts (**`查车况`**, **`途锐控车`**, **`途锐下车查车快照`**; also in `iPhone快捷指令/`). Windows/sunroof/doors/trunk are strictly **read-only** (verify actual vehicle state physically); reachable only on the private CarPlay link; independent non-commercial HAP-IP implementation (**not Apple MFi certified**); never operate distracted while driving.
 - **Unified steering-wheel keys & custom themes**: While CarPlay cluster is active, **Up/Down (▲/▼)** switches skins (including built-in Off-Road HUD, Ultra & Vinyl themes) and **double-click `OK`** switches instantly to the stock map (or exits auto Off-Road HUD); stock map zoom resumes automatically on the stock map. Author custom 30fps themes via `v23皮肤模板/` and [`tools/preview/index.html`](../tools/preview/index.html), or share them in **[Discussions](https://github.com/a78c7/touareg-cn-carplay-mods/discussions)** (load only trusted scripts; third-party packs at your own risk). Toggle 10Hz CSV telemetry under Configurator → USB Tools using a dedicated logging drive without `Data`/`Meta`.
 - **Wireless OTA & one-click lossless uninstall**:
-  - On `v25.4+`, update directly under `8080 → Settings → Software Update` (Ed25519 verified + one-click rollback). On `v22.1–v25.3`, upload `touareg-ota-v25.4.3.tar` manually first, restart, then use `touareg-ota-plus-v25.4.3.tar` if Siri / Apple Home is installed. Earlier versions or module changes should flash once via `.zip` on USB.
+  - On `v25.4+`, update directly under `8080 → Settings → Software Update` (Ed25519 verified + one-click rollback). On `v22.1–v25.3`, upload `touareg-ota-v25.5.0.tar` manually first, restart, then use `touareg-ota-plus-v25.5.0.tar` if Siri / Apple Home is installed. Earlier versions or module changes should flash once via `.zip` on USB.
   - Mark any module as **Uninstall** in the Configurator, review dependencies, save, and flash once (uninstalling **HUD** also affects **Cluster Map**, **Short-Press Siri**, and some popup filters; **`v25.4+` retains HomeKit pairing when uninstalling slot-99 vehicle controls** — [unpair before selling the car](09-Siri与家庭控车.md); removing the console deletes update backups).
 - **Hardware limits, Android projection & EU MH2p siblings**:
   - Pitch/roll require factory air suspension (auto-hidden otherwise); Start/Stop auto-off and turn/radar 360° auto-detect OEM hardware; tank defaults to 90 L (76 L eHybrid / 75 L EU configurable); gear ratios are calibrated for 3.0T. Repeated faults fall back safely to stock, and `8080` locks to read-only above 3 km/h. **Never operate the console while driving; always rely on factory gauges and warning lights.**

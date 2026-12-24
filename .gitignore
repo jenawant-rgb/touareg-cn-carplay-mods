@@ -13,6 +13,7 @@ src/voice-climate/out/
 tools/configurator/out/
 tools/axbridge/axbridge
 tools/screen/scrcap
+/USB/**/probe.conf
 .DS_Store
 ._*
 __pycache__/

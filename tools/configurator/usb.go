@@ -116,6 +116,8 @@ var moduleFiles = map[string][]string{
 	"VW_HUD_2_ClusterNav":     {"VWClusterNav_v6.jar"},
 	"VW_HUD_3_CarPlayCluster": {"cl_probe.so", "cl_render", "clusterd", "cl.conf", "cl.sh", "dash.conf"},
 	"VW_WiFi_Dev":             {"touareg_netd"},
+	"VW_CloudProbe":           {"cloudprobe"},
+	"VW_CloudSense":           {"VWCloudSense.jar"},
 	"VW_NoBtAuthPopup":        {"VWPopupFilter.jar"},
 	"VW_NoSimPopup":           {"VWPopupFilter.jar"},
 	"VW_VoiceClimate":         {"VWVoiceClimate.jar", "vw_homekit"},
@@ -131,7 +133,7 @@ func requiredFiles(dir, action string) []string {
 	switch dir {
 	case "AndroidAuto", "AppleCarPlay":
 		out = append(out, "Post/"+action+".sh")
-	case "VW_HUD_2_ClusterNav", "VW_HUD_3_CarPlayCluster", "VW_WiFi_Dev":
+	case "VW_HUD_2_ClusterNav", "VW_HUD_3_CarPlayCluster", "VW_WiFi_Dev", "VW_CloudProbe":
 		if action == "install" {
 			out = append(out, "Persist/install.sh")
 		}

@@ -283,7 +283,8 @@ footer{color:var(--mute);font-size:12px;margin-top:16px;line-height:1.65;border-
       <button class="tab on" type="button" data-tab="feats">① 选装功能 <span class="tcnt" id="tabFeatCnt">0</span></button>
       <button class="tab" type="button" data-tab="dash">② 仪表盘与皮肤 <span class="tcnt" id="tabDashCnt">5项</span></button>
       <button class="tab" type="button" data-tab="wifi">③ 无线控制台 <span class="tcnt" id="tabWifiCnt">未选</span></button>
-      <button class="tab" type="button" data-tab="usb">④ U 盘工具</button>
+      <button class="tab" type="button" data-tab="cloud">④ 云·途锐 <span class="tcnt" id="tabCloudCnt">未选</span></button>
+      <button class="tab" type="button" data-tab="usb">⑤ U 盘工具</button>
     </div>
     <div class="row" style="gap:6px">
       <button class="btn acc" type="button" data-fpreset="full" title="经典稳妥：全屏/无线 CarPlay + HUD + 仪表地图 + 8080 控制台（不自动选 HomeKit、不改启停/360）">一键选：驾驶推荐全套</button>
@@ -680,7 +681,43 @@ footer{color:var(--mute);font-size:12px;margin-top:16px;line-height:1.65;border-
     </section>
   </div>
 
-  <!-- ==================== Tab 4: U 盘工具与声明 ==================== -->
+  <!-- ==================== Tab 4: 云·途锐 ==================== -->
+  <div class="tab-pane" id="pane-cloud">
+    <section class="card dash" id="cloudcard">
+      <div class="card-hd">
+        <h2>云·途锐 · 云端地址与 DEVICE_KEY</h2>
+        <span class="pill ok">只读车况 · 私有云部署</span>
+      </div>
+      <div class="msg info dash-off-msg">
+        <span>要启用云·途锐，请先把「① 选装功能」里的「云·途锐」设为「安装」。</span>
+        <button class="btn acc" type="button" id="quickEnableCloud">立即设为「安装」</button>
+      </div>
+      <div class="dash-body">
+        <div class="msg ok" style="margin-bottom:12px">
+          <b>连接你自己的云·途锐服务端</b>。先在服务器按 <code>cloud/README.md</code> 部署，再把 <code>.env</code> 里的 <code>DEVICE_KEY</code> 粘贴到下方。只读车况，不控制车辆；DEVICE_KEY 只写入本 U 盘的 <code>probe.conf</code>，不会上传到别处。
+        </div>
+        <div class="subcard">
+          <h3>① 云端地址（HTTPS 源站）</h3>
+          <input class="winput" id="cloudurl" autocomplete="off" spellcheck="false" placeholder="https://garage.example.com">
+          <p class="hint" style="margin-top:6px">填到域名（可带端口），不要带 <code>/api</code> 或查询参数；未写 <code>https://</code> 会自动补上。上传端访问你的 <code>/api/probe/heartbeat</code> 与 <code>/api/probe/snapshot</code>。</p>
+        </div>
+        <div class="subcard">
+          <h3>② DEVICE_KEY（设备写入密钥）</h3>
+          <div class="row">
+            <input class="winput" type="password" id="cloudkey" style="max-width:560px" autocomplete="new-password" spellcheck="false" placeholder="云端 .env 里的 DEVICE_KEY">
+            <label class="switch" style="white-space:nowrap"><input type="checkbox" id="cloudshowkey"> <span>显示密钥</span></label>
+          </div>
+          <p class="hint" style="margin-top:6px">在部署云端的那台服务器上执行 <code>grep '^DEVICE_KEY=' .env</code> 可查到。这个密钥允许向你的云端写入车况快照，<b>不要发到群里、Issue 或截图里</b>；它不是车主的登录密码。</p>
+        </div>
+        <div class="subcard">
+          <h3>保存后自动写入</h3>
+          <p class="hint" style="margin:0">「保存到 U 盘」会生成 <code>probe.conf</code> 供只读上传端 <code>VW_CloudProbe</code> 使用：HTTPS、5 秒间隔、绑定 <code>ecm1</code>，并读取 <code>/tmp/cloudsense_snapshot.json</code>（轻量模式自动采集）。只装云·途锐时配置器会自动附带「云·途锐 · 轻量采集」；与仪表地图 / HUD 同装时按配置器的采集源互斥规则处理。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== Tab 5: U 盘工具与声明 ==================== -->
   <div class="tab-pane" id="pane-usb">
     <section class="card" id="usbcard">
       <div class="card-hd">
@@ -775,7 +812,7 @@ function switchTab(tab){
   activeTab = tab;
   document.querySelectorAll('#tabNav .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab));
-  $('cockpitStage').classList.toggle('hidden', tab === 'wifi' || tab === 'usb');
+  $('cockpitStage').classList.toggle('hidden', tab === 'wifi' || tab === 'cloud' || tab === 'usb');
 }
 
 async function api(path, body){
@@ -897,6 +934,7 @@ function featNotes(id){
   if (notes[id]) out.push(notes[id]);
   if (id === 'fullscreen' && sel.fullscreen === 'uninstall') out.push(['info', '卸载会核对补丁状态，无法识别时请查看安装日志。']);
   if (id === 'carlife' && sel.carlife === 'install') out.push(['info', '可与 CarPlay 共存。如需风挡 HUD 转向箭头可同时安装「导航上 HUD」。']);
+  if (id === 'cloudtouareg' && sel.cloudtouareg === 'install') out.push(['info', '请打开「④ 云·途锐」填写云端地址和 DEVICE_KEY，否则无法保存。']);
   if (id === 'voice' && sel.voice === 'install') out.push(['info', '需要 99 号槽位，若已被其他插件占用会停止安装。重装时保留已有配对资料。配对步骤：连 CarPlay 后打开 iPhone「家庭」App → 强烈建议先新建独立家庭「途锐」（避免下车后 35 个配件显示「未响应」污染「我的家」，Siri 原生支持跨家庭控车）→「+」→「添加配件」→「更多选项...」→ 选「TouaregAC」→「仍然添加」→ 输入配对码 202-61-129。网页控车面板与 3 条免 App 快捷指令一键下载见 http://touareg.local:8080（「控车」页）或 http://touareg.local:6001/。']);
   if (id === 'voice' && sel.voice === 'uninstall') out.push(['info', '卸载控车程序后会保留家庭配对。转让车辆前，请先在 Apple 家庭中移除桥接器并确认解除配对，再卸载。']);
   if (id === 'carplay' && sel.carplay === 'uninstall' && sel.aa !== 'uninstall') out.push(['warn', '无线 CarPlay 与 Android Auto 共用部分授权，只卸载 CarPlay 可能影响 AA。']);
@@ -1138,6 +1176,39 @@ function renderWifi(){
   $('tabWifiCnt').textContent = on ? ($('wssh').checked ? '8080+SSH' : ($('wautobcm2').checked ? '常开热点' : 'CarPlay直连')) : '未选';
 }
 
+function collectCloud(){
+  return {url: ($('cloudurl').value || '').trim(), deviceKey: ($('cloudkey').value || '').trim()};
+}
+function cloudInvalidMsg(){
+  if (sel.cloudtouareg !== 'install') return '';
+  const c = collectCloud();
+  if (!c.url) return '请填写云端地址';
+  if (/\s/.test(c.url)) return '云端地址不能包含空格';
+  let u = c.url;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) u = 'https://' + u;
+  let parsed;
+  try { parsed = new URL(u); } catch (_) { return '云端地址格式不正确'; }
+  if (parsed.protocol !== 'https:') return '云端地址需为 https:// 开头的 HTTPS 源站';
+  if (parsed.username || parsed.password) return '云端地址不要包含账号或密码';
+  if (parsed.search || parsed.hash) return '云端地址只填 HTTPS 源站，不要带参数';
+  if (parsed.pathname !== '/' && parsed.pathname !== '') return '云端地址只填 HTTPS 源站，不要带路径';
+  if (!parsed.hostname) return '云端地址主机名无效';
+  if (!c.deviceKey) return '请填写 DEVICE_KEY';
+  if (c.deviceKey.length < 32 || c.deviceKey.length > 256) return 'DEVICE_KEY 长度需为 32～256 位';
+  if (/[^\x21-\x7e]/.test(c.deviceKey)) return 'DEVICE_KEY 只能包含可见 ASCII 字符';
+  return '';
+}
+function applyCloudState(){
+  if (!S.cloud) return;
+  $('cloudurl').value = S.cloud.url || '';
+  $('cloudkey').value = S.cloud.deviceKey || '';
+}
+function renderCloud(){
+  const on = sel.cloudtouareg === 'install';
+  $('cloudcard').classList.toggle('off', !on);
+  $('tabCloudCnt').textContent = on ? (cloudInvalidMsg() ? '待配置' : '已配置') : '未选';
+}
+
 function renderSummary(){
   const by = {install: [], uninstall: [], skip: [], mixed: []};
   S.features.forEach(f => by[sel[f.id]].push(f.name));
@@ -1177,8 +1248,13 @@ function renderSummary(){
       parts.push(`8080 管理口令已设置${w.networks.length ? ` · ${w.networks.length}个备用热点` : ' · CarPlay 直连'}`);
     }
   }
+  const cerr = cloudInvalidMsg();
+  if (sel.cloudtouareg === 'install') {
+    if (cerr) parts.push(`<span style="color:var(--bad)"><b>云·途锐：${esc(cerr)}</b></span>`);
+    else parts.push('云·途锐云端地址与 DEVICE_KEY 已填写');
+  }
   $('summary').innerHTML = parts.join(' &nbsp;|&nbsp; ');
-  $('save').disabled = S.usbMode === 'record' || S.usbMode === 'invalid' || by.mixed.length > 0 || !hasActive || !!(S.errors && S.errors.length) || !!werr || (sel.cluster === 'install' && ((dash.show && !dash.items.length) || (dash.r_show && !dash.r_items.length)));
+  $('save').disabled = S.usbMode === 'record' || S.usbMode === 'invalid' || by.mixed.length > 0 || !hasActive || !!(S.errors && S.errors.length) || !!werr || !!cerr || (sel.cluster === 'install' && ((dash.show && !dash.items.length) || (dash.r_show && !dash.r_items.length)));
 }
 
 function renderUsb(){
@@ -1225,7 +1301,7 @@ function renderV23(){
   if (v23Cfg.idle) txt += ' · 无地图流待机皮肤已开';
   $('v23status').textContent = txt;
 }
-function renderAll(){ renderFeats(); renderDash(); renderV23(); renderWifi(); renderSummary(); renderUsb(); }
+function renderAll(){ renderFeats(); renderDash(); renderV23(); renderWifi(); renderCloud(); renderSummary(); renderUsb(); }
 
 // ---- 事件绑定 ----
 document.addEventListener('click', e => {
@@ -1234,7 +1310,15 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   if (b.dataset.fpreset) return applyFeatPreset(b.dataset.fpreset);
-  if (b.dataset.f) return setFeat(b.dataset.f, b.dataset.v);
+  if (b.dataset.f) {
+    const wasCloud = sel.cloudtouareg;
+    setFeat(b.dataset.f, b.dataset.v);
+    if (b.dataset.f === 'cloudtouareg' && b.dataset.v === 'install' && wasCloud !== 'install') {
+      switchTab('cloud');
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
   if (b.dataset.side) { side = b.dataset.side; renderDash(); return; }
   const L = dash && curItems();
   if (b.dataset.k) { const k = b.dataset.k, ix = L.indexOf(k); if (ix >= 0) L.splice(ix, 1); else if (L.length < S.maxRows) { L.push(k); if (side === 'r' && L.length === 1) dash.r_show = true; } renderDash(); renderSummary(); return; }
@@ -1267,6 +1351,7 @@ window.addEventListener('scroll', () => {
 $('quickEnableCluster').addEventListener('click', () => { setFeat('cluster', 'install'); });
 $('quickEnableCluster2').addEventListener('click', () => { setFeat('cluster', 'install'); });
 $('quickEnableWifi').addEventListener('click', () => { setFeat('wifi', 'install'); });
+$('quickEnableCloud').addEventListener('click', () => { setFeat('cloudtouareg', 'install'); switchTab('cloud'); });
 
 $('accent').addEventListener('input', e => { dash.accent = (e.target.value || '#22d3ee').toLowerCase(); renderDash(); renderSummary(); });
 $('show').addEventListener('change', e => { if (side === 'l') dash.show = e.target.checked; else dash.r_show = e.target.checked; renderDash(); renderSummary(); });
@@ -1428,6 +1513,8 @@ $('v23clear').addEventListener('click', () => {
   renderV23(); renderCockpitMeta(); renderSummary();
 });
 ['wssid0','wpsk0','wssid1','wpsk1','wssid2','wpsk2','wssid3','wpsk3','wssid4','wpsk4','wpin'].forEach(id => $(id).addEventListener('input', () => { renderWifi(); renderSummary(); }));
+['cloudurl','cloudkey'].forEach(id => $(id).addEventListener('input', () => { renderCloud(); renderSummary(); }));
+$('cloudshowkey').addEventListener('change', e => { $('cloudkey').type = e.target.checked ? 'text' : 'password'; });
 $('wssh').addEventListener('change', () => { renderWifi(); renderSummary(); });
 $('wautobcm2').addEventListener('change', () => { renderWifi(); renderSummary(); });
 $('wshowpw').addEventListener('change', e => { document.querySelectorAll('.wpw').forEach(el => el.type = e.target.checked ? 'text' : 'password'); });
@@ -1459,7 +1546,8 @@ $('save').addEventListener('click', async () => {
       features: sel,
       dash: {keys_zoom: !!dash.keys_zoom, hide_offroad: !!dash.hide_offroad, life_keep: !!dash.life_keep, show: dash.show, bars: dash.bars !== false, smooth: dash.smooth !== false, accent: dash.accent || '#22d3ee', items: dash.items, r_show: dash.r_show, r_items: dash.r_items, x: 5, y: 200, alpha: dash.alpha, tank_l: dash.tank_l, lat_flip: dash.lat_flip, car_up: dash.car_up, acc_up: dash.acc_up, amap_turn: Number(dash.amap_turn == null ? 3 : dash.amap_turn) ? 3 : 0, nav_box: Number(dash.nav_box == null ? 1 : dash.nav_box), nav_side: dash.nav_side === 'left' ? 'left' : 'right', nav_tz: dash.nav_tz == null ? 8 : dash.nav_tz, auto_ss_off: !!dash.auto_ss_off, turn_360_on: !!dash.turn_360_on, radar_360_on: !!dash.radar_360_on, dash_overlay: !!dash.dash_overlay, dash_overlay_native: !!dash.dash_overlay_native, offroad_auto: dash.offroad_auto !== false},
       v23: {enabled: !!v23Cfg.enabled, idle: !!v23Cfg.idle, vinylSkin: !!v23Cfg.vinylSkin, ultraSkin: !!v23Cfg.ultraSkin, themeAction: v23Cfg.themeAction || 'keep', themeCode: v23Cfg.themeAction === 'set' ? v23Cfg.themeCode : ''},
-      wifi: collectWifi()
+      wifi: collectWifi(),
+      cloud: collectCloud()
     });
     if (!r.ok) {
       $('resmodal-title').textContent = '未能保存';
@@ -1484,6 +1572,7 @@ $('save').addEventListener('click', async () => {
       <div class="row" style="margin-top:12px">${ejectBtn}<button class="btn" type="button" id="quit">完成并退出程序</button></div>`;
     $('resmodal').classList.remove('hidden');
     S = await api('/api/state'); if ($('wregen')) $('wregen').checked = false;
+    applyCloudState();
     if (S.v23) v23Cfg = {enabled: !!S.v23.enabled, idle: !!S.v23.idle, vinylSkin: !!S.v23.vinylSkin, ultraSkin: !!S.v23.ultraSkin, themeAction: 'keep', themeCode: '', themeName: S.v23.themeName || '', hasTheme: !!S.v23.hasTheme, themeSize: S.v23.themeSize || 0};
     renderStatus(); renderAll();
   } catch (err) {
@@ -1536,6 +1625,7 @@ document.addEventListener('click', async e => {
       $('wifiHotspotDetails').open = true;
     }
   }
+  applyCloudState();
   renderStatus();
   renderAll();
 })();
