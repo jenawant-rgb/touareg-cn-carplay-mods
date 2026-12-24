@@ -1,0 +1,943 @@
+{
+  "probeVersion": "v1.0-readonly",
+  "ts": 1798038234158,
+  "waitMs": 80,
+  "durationMs": 101,
+  "dumpPath": "/var/folders/ph/7g6_lhyd0bj2jq6t9tk4b1k00000gn/T/vwvc_all_vo_1470506050064870138.json",
+  "dumpWritten": true,
+  "stats": {
+    "totalServices": 22,
+    "boundServices": 13,
+    "missingServices": 9,
+    "servicesWithCallbacks": 13,
+    "totalCallbacksReceived": 126,
+    "equippedViewOptionCount": 61,
+    "notExistingViewOptionCount": 10,
+    "configurationCount": 6
+  },
+  "summary": {
+    "equipped": {
+      "DSICarAirCondition.updateAirconViewOptionsMaster.airconEcoAC": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsMaster.airconPureAirExtended": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneLeftViewOptions.airconAirDistribution": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneLeftViewOptions.airconSeatHeater": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneLeftViewOptions.airconSeatVentilation": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneRightViewOptions.airconAirDistribution": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneRightViewOptions.airconSeatHeater": {"state":2},
+      "DSICarAirCondition.updateAirconViewOptionsRow1.zoneRightViewOptions.airconSeatVentilation": {"state":2},
+      "DSICarComfort.updateBrakeViewOptions.brakeAutoHold": {"state":2,"reason":0},
+      "DSICarComfort.updateBrakeViewOptions.brakeEscMode": {"state":2,"reason":0},
+      "DSICarComfort.updateDoorLockingViewOptions.bootClose": {"state":2,"reason":0},
+      "DSICarComfort.updateDoorLockingViewOptions.bootOpen": {"state":2,"reason":0},
+      "DSICarComfort.updateDoorLockingViewOptions.clBootOpen": {"state":2,"reason":0},
+      "DSICarComfort.updateDoorLockingViewOptions.lockStatus": {"state":2,"reason":0},
+      "DSICarComfort.updateDoorLockingViewOptions.windowStatus": {"state":2,"reason":0},
+      "DSICarComfort.updateMirrorViewOptions.mirrorControlFoldMirrorOut": {"state":1,"reason":3},
+      "DSICarComfort.updateMirrorViewOptions.mirrorFolding": {"state":2,"reason":0},
+      "DSICarComfort.updateMirrorViewOptions.mirrorHeating": {"state":2,"reason":0},
+      "DSICarComfort.updateMirrorViewOptions.mirrorLowering": {"state":2,"reason":0},
+      "DSICarComfort.updateRDKViewOptions.systemOnOff": {"state":2,"reason":0},
+      "DSICarComfort.updateRDKViewOptions.tireDisplay": {"state":2,"reason":0},
+      "DSICarComfort.updateSunroofFrontViewOptions.sunroofBlind": {"state":2,"reason":0},
+      "DSICarComfort.updateSunroofFrontViewOptions.sunroofSliding": {"state":2,"reason":0},
+      "DSICarComfort.updateSunroofFrontViewOptions.sunroofTilting": {"state":2,"reason":0},
+      "DSICarComfort.updateWiperViewOptions.wiperRainSensorOnOff": {"state":2,"reason":0},
+      "DSICarComfort.updateWiperViewOptions.wiperServicePosition": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateACCViewOptions.drivingProgram": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateACCViewOptions.timegap": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateLDWHCAViewOptions.ldwOnOff": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateLDWHCAViewOptions.ldwhcaSystemOnOff": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateSWAViewOptions.exitAssist": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateSWAViewOptions.rcta": {"state":2,"reason":0},
+      "DSICarDriverAssistance.updateSWAViewOptions.system": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateCharismaViewOptions.activeProfile": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateCharismaViewOptions.profileDynamic": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateCharismaViewOptions.profileOffroadAllroad": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateSuspensionControlViewOptions.activeProfile": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateSuspensionControlViewOptions.airsuspActiveMode": {"state":2,"reason":0},
+      "DSICarDrivingCharacteristics.updateSuspensionControlViewOptions.liftMode": {"state":2,"reason":0},
+      "DSICarEco.updateEAViewOptions.startStop": {"state":2,"reason":0},
+      "DSICarEco.updateStartStopViewOptions.state": {"state":2,"reason":0},
+      "DSICarKombi.updateHUDViewOptions.brightness": {"state":2,"reason":0},
+      "DSICarKombi.updateHUDViewOptions.colour": {"state":2,"reason":0},
+      "DSICarKombi.updateHUDViewOptions.heightAdjustment": {"state":2,"reason":0},
+      "DSICarKombi.updateHUDViewOptions.systemOnOff": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightActiveProfile": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightAmbientLightColor": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightBrightness": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightIlluminationProfile1": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightIlluminationProfile8": {"state":2,"reason":0},
+      "DSICarLight.updateIntLightViewOptions.intLightRGBColorList": {"state":2,"reason":0},
+      "DSICarParkingSystem.updateParkingSystemViewOptions.pdcMute": {"state":2,"reason":0},
+      "DSICarParkingSystem.updateParkingSystemViewOptions.pdcSystemOnOff": {"state":2,"reason":0},
+      "DSICarParkingSystem.updateParkingSystemViewOptions.vpsCameraCleaning": {"state":2,"reason":0},
+      "DSICarParkingSystem.updateParkingSystemViewOptions.vpsSystemOnOff": {"state":2,"reason":0},
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RL.seatMassage": {"state":2,"reason":0},
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RL.seatMassageSwitcher": {"state":2,"reason":0},
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RR.seatMassage": {"state":2,"reason":0},
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RR.seatMassageSwitcher": {"state":2,"reason":0},
+      "DSICarVehicleStates.updateOilLevelViewOption": {"state":2,"reason":0},
+      "DSICarVehicleStates.updateVINViewOption": {"state":2,"reason":0}
+    },
+    "otherStateViewOptions": {},
+    "notExistingCountByService": {
+      "DSICarComfort": 2,
+      "DSICarDriverAssistance": 2,
+      "DSICarLight": 3,
+      "DSICarParkingSystem": 1,
+      "DSICarSeat": 2
+    },
+    "notExisting": [
+      "DSICarComfort.updateBrakeViewOptions.brakeHdcMode",
+      "DSICarComfort.updateDoorLockingViewOptions.rearBlind",
+      "DSICarDriverAssistance.updateNVViewOptions.activation",
+      "DSICarDriverAssistance.updateNVViewOptions.system",
+      "DSICarLight.updateIntLightViewOptions.intLightColour",
+      "DSICarLight.updateIntLightViewOptions.intLightContourLightColor",
+      "DSICarLight.updateIntLightViewOptions.intLightState",
+      "DSICarParkingSystem.updateParkingSystemViewOptions.pdcPiloPaSystemStatePP",
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RL.seatPremiumMassage",
+      "DSICarSeat.updateSeatViewOptions.seatSettings1RR.seatPremiumMassage"
+    ],
+    "configurations": {
+      "DSICarAirCondition.updateAirconViewOptionsMaster.configuration": {
+        "numberOfZones": 2,
+        "zl2r": false,
+        "zr2r": false
+      },
+      "DSICarAirCondition.updateAirconViewOptionsRow1.configuration": {
+        "airVolumeSteps": 7,
+        "airDistributionSteps": 12
+      },
+      "DSICarComfort.updateDoorLockingViewOptions.configuration": {
+        "numberOfDoors": 4,
+        "numberOfWindows": 4,
+        "sunRoof": true,
+        "kessy": true
+      },
+      "DSICarComfort.updateSunroofFrontViewOptions.configuration": {
+        "sunroofType": 2,
+        "sunroofRearInstallation": false
+      },
+      "DSICarDriverAssistance.updateNVViewOptions.configuration": {
+        "installationHUDDisplay": false,
+        "installationKombiDisplay": false,
+        "pedestrianDetection": false
+      },
+      "DSICarParkingSystem.updateParkingSystemViewOptions.vpsConfiguration": {
+        "supportedViews": {
+          "rearview": true,
+          "frontview": true,
+          "leftsideview": true,
+          "rightsideview": true,
+          "birdview": true
+        },
+        "birdview3DViewPlains": 4
+      }
+    }
+  },
+  "services": {
+    "DSICarComfort": {
+      "iface": "org.dsi.ifc.carcomfort.DSICarComfort",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 15,
+      "callbackCount": 19,
+      "validCallbackCount": 12,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateBrakeViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "brakeAutoHold": {"state":2,"reason":0},
+            "brakeEscMode": {"state":2,"reason":0},
+            "brakeHdcMode": {"state":0,"reason":4}
+          }
+        },
+        "updateDoorLockingLockStatus": {
+          "valid": 1,
+          "count": 3,
+          "value": {
+            "vehicleLockState": 1,
+            "driverDoor": 0,
+            "codriverDoor": 0,
+            "fondDoorLeft": 0,
+            "fondDoorRight": 0,
+            "hood": 0,
+            "bootlid": 0,
+            "vehicleSafe": false
+          }
+        },
+        "updateDoorLockingViewOptions": {
+          "valid": 1,
+          "count": 6,
+          "value": {
+            "clBootOpen": {"state":2,"reason":0},
+            "bootOpen": {"state":2,"reason":0},
+            "bootClose": {"state":2,"reason":0},
+            "lockStatus": {"state":2,"reason":0},
+            "windowStatus": {"state":2,"reason":0},
+            "rearBlind": {"state":0,"reason":8},
+            "configuration": {
+              "numberOfDoors": 4,
+              "numberOfWindows": 4,
+              "sunRoof": true,
+              "kessy": true
+            }
+          }
+        },
+        "updateDoorLockingWindowStatus": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "windowDriver": 0,
+            "windowCodriver": 0,
+            "windowFondLeft": 0,
+            "windowFondRight": 0,
+            "sunRoof": 1
+          }
+        },
+        "updateMirrorFolding": {
+          "valid": 1,
+          "count": 1,
+          "value": false
+        },
+        "updateMirrorViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "mirrorFolding": {"state":2,"reason":0},
+            "mirrorControlFoldMirrorOut": {"state":1,"reason":3},
+            "mirrorHeating": {"state":2,"reason":0},
+            "mirrorLowering": {"state":2,"reason":0}
+          }
+        },
+        "updateRDKTireDisplay": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "wheelPressures": {
+              "pressureUnit": 0,
+              "frontLeft": 25,
+              "frontRight": 25,
+              "rearLeft": 24,
+              "rearRight": 24
+            },
+            "requiredWheelPressures": null,
+            "wheelStates": null,
+            "wheelTemperatures": {
+              "temperatureUnit": 0,
+              "frontLeft": 28,
+              "frontRight": 28,
+              "rearLeft": 27,
+              "rearRight": 27
+            }
+          }
+        },
+        "updateRDKViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "tireDisplay": {"state":2,"reason":0},
+            "systemOnOff": {"state":2,"reason":0}
+          }
+        },
+        "updateSunroofFrontBlindState": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "position": 100,
+            "motionState": 0
+          }
+        },
+        "updateSunroofFrontSunroofState": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "sunroofInSlide": true,
+            "position": 25,
+            "motionState": 0
+          }
+        },
+        "updateSunroofFrontViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "sunroofSliding": {"state":2,"reason":0},
+            "sunroofTilting": {"state":2,"reason":0},
+            "sunroofBlind": {"state":2,"reason":0},
+            "configuration": {
+              "sunroofType": 2,
+              "sunroofRearInstallation": false
+            }
+          }
+        },
+        "updateWiperViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "wiperServicePosition": {"state":2,"reason":0},
+            "wiperRainSensorOnOff": {"state":2,"reason":0}
+          }
+        }
+      }
+    },
+    "DSICarParkingSystem": {
+      "iface": "org.dsi.ifc.carparkingsystem.DSICarParkingSystem",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 9,
+      "callbackCount": 18,
+      "validCallbackCount": 8,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updatePDCInfo": {
+          "valid": 1,
+          "count": 6,
+          "value": {
+            "limitedFunctionality": false,
+            "trunkOpen": false
+          }
+        },
+        "updatePDCMute": {
+          "valid": 1,
+          "count": 1,
+          "value": false
+        },
+        "updatePDCSystemOnOff": {
+          "valid": 1,
+          "count": 1,
+          "value": false
+        },
+        "updateParkingSystemViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "pdcSystemOnOff": {"state":2,"reason":0},
+            "pdcMute": {"state":2,"reason":0},
+            "vpsSystemOnOff": {"state":2,"reason":0},
+            "vpsCameraCleaning": {"state":2,"reason":0},
+            "pdcPiloPaSystemStatePP": {"state":0,"reason":8},
+            "vpsConfiguration": {
+              "supportedViews": {
+                "rearview": true,
+                "frontview": true,
+                "leftsideview": true,
+                "rightsideview": true,
+                "birdview": true
+              },
+              "birdview3DViewPlains": 4
+            }
+          }
+        },
+        "updateVPSCameraStates": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "rearCamera": 1,
+            "frontCamera": 1,
+            "rightCamera": 1,
+            "leftCamera": 1
+          }
+        },
+        "updateVPSSystemOnOff": {
+          "valid": 1,
+          "count": 1,
+          "value": false
+        },
+        "updateVPSSystemState": {
+          "valid": 1,
+          "count": 1,
+          "value": false
+        },
+        "updateVPSVideoInfo": {
+          "valid": 1,
+          "count": 6,
+          "value": {
+            "trailerHitched": false,
+            "trunkOpen": false,
+            "speedToHigh": false,
+            "calibration": true
+          }
+        }
+      }
+    },
+    "DSICarDrivingCharacteristics": {
+      "iface": "org.dsi.ifc.cardrivingcharacteristics.DSICarDrivingCharacteristics",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 5,
+      "callbackCount": 11,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateCharismaViewOptions": {
+          "valid": 1,
+          "count": 6,
+          "value": {
+            "activeProfile": {"state":2,"reason":0},
+            "profileComfort": null,
+            "profileAutoNormal": null,
+            "profileDynamic": {"state":2,"reason":0},
+            "profileOffroadAllroad": {"state":2,"reason":0},
+            "profileEfficiency": null,
+            "profileRaceSport": null
+          }
+        },
+        "updateSuspensionControlViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "liftMode": {"state":2,"reason":0},
+            "activeProfile": {"state":2,"reason":0},
+            "airsuspActiveMode": {"state":2,"reason":0}
+          }
+        }
+      }
+    },
+    "DSICarDriverAssistance": {
+      "iface": "org.dsi.ifc.cardriverassistance.DSICarDriverAssistance",
+      "mode": "probe_temp",
+      "bound": true,
+      "subscribedAttrs": 6,
+      "callbackCount": 5,
+      "validCallbackCount": 5,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateACCViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "drivingProgram": {"state":2,"reason":0},
+            "timegap": {"state":2,"reason":0}
+          }
+        },
+        "updateLDWHCASystemOnOff": {
+          "valid": 1,
+          "count": 1,
+          "value": true
+        },
+        "updateLDWHCAViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "ldwhcaSystemOnOff": {"state":2,"reason":0},
+            "ldwOnOff": {"state":2,"reason":0}
+          }
+        },
+        "updateNVViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "activation": {"state":0,"reason":8},
+            "system": {"state":0,"reason":8},
+            "configuration": {
+              "installationHUDDisplay": false,
+              "installationKombiDisplay": false,
+              "pedestrianDetection": false
+            }
+          }
+        },
+        "updateSWAViewOptions": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "system": {"state":2,"reason":0},
+            "rcta": {"state":2,"reason":0},
+            "exitAssist": {"state":2,"reason":0}
+          }
+        }
+      }
+    },
+    "DSICarSeat": {
+      "iface": "org.dsi.ifc.carseat.DSICarSeat",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 5,
+      "callbackCount": 5,
+      "validCallbackCount": 1,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateSeatViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "seatSettings1RL": {
+              "seatMassage": {"state":2,"reason":0},
+              "seatPremiumMassage": {"state":0,"reason":0},
+              "seatMassageSwitcher": {"state":2,"reason":0}
+            },
+            "seatSettings1RR": {
+              "seatMassage": {"state":2,"reason":0},
+              "seatPremiumMassage": {"state":0,"reason":0},
+              "seatMassageSwitcher": {"state":2,"reason":0}
+            }
+          }
+        }
+      }
+    },
+    "DSICarLight": {
+      "iface": "org.dsi.ifc.carlight.DSICarLight",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 11,
+      "callbackCount": 6,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateIntLightRGBColorListTotalNumberOfElements": {
+          "valid": 1,
+          "count": 1,
+          "value": 12
+        },
+        "updateIntLightViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "intLightState": {"state":0,"reason":0},
+            "intLightAmbientLightColor": {"state":2,"reason":0},
+            "intLightActiveProfile": {"state":2,"reason":0},
+            "intLightBrightness": {"state":2,"reason":0},
+            "intLightColour": {"state":0,"reason":0},
+            "intLightContourLightColor": {"state":0,"reason":0},
+            "intLightIlluminationProfile1": {"state":2,"reason":0},
+            "intLightIlluminationProfile8": {"state":2,"reason":0},
+            "intLightRGBColorList": {"state":2,"reason":0}
+          }
+        }
+      }
+    },
+    "DSICarAirCondition": {
+      "iface": "org.dsi.ifc.caraircondition.DSICarAirCondition",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 34,
+      "callbackCount": 19,
+      "validCallbackCount": 10,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateAirconAirVolumeZone1": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "airVolume": 2,
+            "airVolumeRegulated": 0,
+            "airVolumeAuto": 0
+          }
+        },
+        "updateAirconPureAirExtended": {
+          "valid": 1,
+          "count": 6,
+          "value": [
+            {
+              "systemOnOff": false
+            },
+            0,
+            {
+              "carBodyShell": false,
+              "windowsOpen": false,
+              "doorsOpen": false,
+              "roofOpen": false,
+              "airCareFogRisk": false,
+              "manualMode": false
+            }
+          ]
+        },
+        "updateAirconSeatHeaterZone1": {
+          "valid": 1,
+          "count": 1,
+          "value": [0, 0]
+        },
+        "updateAirconSeatHeaterZone2": {
+          "valid": 1,
+          "count": 1,
+          "value": [0, 0]
+        },
+        "updateAirconSteeringWheelHeater": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "heating": false,
+            "heatingStep": 0
+          }
+        },
+        "updateAirconSystemOnOffRow1": {
+          "valid": 1,
+          "count": 1,
+          "value": true
+        },
+        "updateAirconTempZone1": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "tempValue": 120,
+            "tempUnit": 0
+          }
+        },
+        "updateAirconTempZone2": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "tempValue": 120,
+            "tempUnit": 0
+          }
+        },
+        "updateAirconViewOptionsMaster": {
+          "valid": 1,
+          "count": 3,
+          "value": {
+            "airconEcoAC": {"state":2},
+            "airconPureAirExtended": {"state":2},
+            "airconSteeringWheelHeaterViewOptions": {
+              "heating": null
+            },
+            "configuration": {
+              "numberOfZones": 2,
+              "zl2r": false,
+              "zr2r": false
+            }
+          }
+        },
+        "updateAirconViewOptionsRow1": {
+          "valid": 1,
+          "count": 3,
+          "value": {
+            "zoneLeftViewOptions": {
+              "airconSeatHeater": {"state":2},
+              "airconSeatVentilation": {"state":2},
+              "airconAirDistribution": {"state":2}
+            },
+            "zoneRightViewOptions": {
+              "airconSeatHeater": {"state":2},
+              "airconSeatVentilation": {"state":2},
+              "airconAirDistribution": {"state":2}
+            },
+            "configuration": {
+              "airVolumeSteps": 7,
+              "airDistributionSteps": 12
+            }
+          }
+        }
+      }
+    },
+    "DSISound": {
+      "iface": "org.dsi.ifc.audio.DSISound",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 4,
+      "callbackCount": 10,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updatePresetEQList": {
+          "valid": 1,
+          "count": 5,
+          "value": 15
+        },
+        "updatePresetPositionList": {
+          "valid": 1,
+          "count": 5,
+          "value": 15
+        }
+      }
+    },
+    "DSIAudioManagement": {
+      "iface": "org.dsi.ifc.audio.DSIAudioManagement",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.audio.DSIAudioManagement",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSIWirelessCharging": {
+      "iface": "org.dsi.ifc.wirelesscharging.DSIWirelessCharging",
+      "mode": "probe_temp",
+      "bound": true,
+      "subscribedAttrs": 2,
+      "callbackCount": 2,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateBatteryLevel": {
+          "valid": 1,
+          "count": 1,
+          "value": 86
+        },
+        "updateChargingInfo": {
+          "valid": 1,
+          "count": 1,
+          "value": 4
+        }
+      }
+    },
+    "DSICarAuxHeaterCooler": {
+      "iface": "org.dsi.ifc.carauxheatercooler.DSICarAuxHeaterCooler",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.RuntimeException: simulated ECU offline",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSICarKombi": {
+      "iface": "org.dsi.ifc.carkombi.DSICarKombi",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 7,
+      "callbackCount": 9,
+      "validCallbackCount": 3,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateHUDViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "systemOnOff": {"state":2,"reason":0},
+            "brightness": {"state":2,"reason":0},
+            "heightAdjustment": {"state":2,"reason":0},
+            "colour": {"state":2,"reason":0}
+          }
+        },
+        "updateSIAOilInspection": {
+          "valid": 1,
+          "lastValid": 2,
+          "count": 2,
+          "value": {
+            "distanceStatus": 2,
+            "distance": 8800,
+            "distanceUnit": 0,
+            "timeStatus": 2,
+            "time": 210
+          },
+          "lastValue": null
+        },
+        "updateSIAServiceData": {
+          "valid": 1,
+          "lastValid": 2,
+          "count": 2,
+          "value": {
+            "distanceStatus": 2,
+            "distance": 18800,
+            "distanceUnit": 0,
+            "timeStatus": 2,
+            "time": 365
+          },
+          "lastValue": null
+        }
+      }
+    },
+    "DSICarEco": {
+      "iface": "org.dsi.ifc.careco.DSICarEco",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 4,
+      "callbackCount": 10,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateEAViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "startStop": {"state":2,"reason":0}
+          }
+        },
+        "updateStartStopViewOptions": {
+          "valid": 1,
+          "count": 5,
+          "value": {
+            "state": {"state":2,"reason":0}
+          }
+        }
+      }
+    },
+    "DSICarVehicleStates": {
+      "iface": "org.dsi.ifc.carvehiclestates.DSICarVehicleStates",
+      "mode": "shared_core",
+      "bound": true,
+      "subscribedAttrs": 7,
+      "callbackCount": 8,
+      "validCallbackCount": 6,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateDynamicVehicleInfoMidFrequent": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "batteryVoltage": 12.6,
+            "doorStateDriver": false,
+            "doorStateCoDriver": false,
+            "doorStateRearDriver": false,
+            "doorStateRearCoDriver": false,
+            "lowBeamHeadlightIsActive": true,
+            "quattroSportTemperatureOil": null,
+            "selfCycleRef": "<circular_ref:org.dsi.ifc.carvehiclestates.DynamicVehicleInfoMidFrequent>"
+          }
+        },
+        "updateOilLevelData": {
+          "valid": 1,
+          "count": 3,
+          "value": {
+            "level": 85,
+            "warnings": 0,
+            "oilsystem": true,
+            "bargraph": true
+          }
+        },
+        "updateOilLevelViewOption": {
+          "valid": 1,
+          "count": 1,
+          "value": {"state":2,"reason":0}
+        },
+        "updateSemiStaticVehicleData": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "maxOutputPower": 250,
+            "maxTorque": 450,
+            "engineDisplacement": 3.0
+          }
+        },
+        "updateVINData": {
+          "valid": 1,
+          "count": 1,
+          "value": "WVG\"TEST\nVIN001"
+        },
+        "updateVINViewOption": {
+          "valid": 1,
+          "count": 1,
+          "value": {"state":2,"reason":0}
+        }
+      }
+    },
+    "DSIGeneralVehicleStates": {
+      "iface": "org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStates",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: de.vw.mib.dsi.generalvehiclestates.DSIGeneralVehicleStates",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSIPowerManagement": {
+      "iface": "org.dsi.ifc.powermanagement.DSIPowerManagement",
+      "mode": "probe_temp",
+      "bound": true,
+      "subscribedAttrs": 3,
+      "callbackCount": 4,
+      "validCallbackCount": 2,
+      "bindError": null,
+      "asyncExceptions": [],
+      "callbacks": {
+        "updateCarLocked": {
+          "valid": 1,
+          "lastValid": 2,
+          "count": 2,
+          "value": false,
+          "lastValue": true
+        },
+        "updateClampSignal": {
+          "valid": 1,
+          "count": 1,
+          "value": {
+            "clampS": true,
+            "clamp15": true,
+            "clampX": false,
+            "clamp50": false
+          }
+        },
+        "updateDriverDoorOpened": {
+          "valid": 2,
+          "count": 1,
+          "value": false
+        }
+      }
+    },
+    "DSICarSpecialFunctions": {
+      "iface": "org.dsi.ifc.carspecialfunctions.DSICarSpecialFunctions",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.carspecialfunctions.DSICarSpecialFunctions",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSICarTimeUnitsLanguage": {
+      "iface": "org.dsi.ifc.cartimeunitslanguage.DSICarTimeUnitsLanguage",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.cartimeunitslanguage.DSICarTimeUnitsLanguage",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSICarStatistics": {
+      "iface": "org.dsi.ifc.carstatistics.DSICarStatistics",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.carstatistics.DSICarStatistics",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSICarStopWatch": {
+      "iface": "org.dsi.ifc.carstopwatch.DSICarStopWatch",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.carstopwatch.DSICarStopWatch",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSICarHybrid": {
+      "iface": "org.dsi.ifc.carhybrid.DSICarHybrid",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: de.vw.mib.dsi.carhybrid.DSICarHybrid",
+      "asyncExceptions": [],
+      "callbacks": {}
+    },
+    "DSITrafficRegulation": {
+      "iface": "org.dsi.ifc.trafficregulation.DSITrafficRegulation",
+      "mode": "probe_temp",
+      "bound": false,
+      "subscribedAttrs": 0,
+      "callbackCount": 0,
+      "validCallbackCount": 0,
+      "bindError": "java.lang.ClassNotFoundException: org.dsi.ifc.trafficregulation.DSITrafficRegulation",
+      "asyncExceptions": [],
+      "callbacks": {}
+    }
+  }
+}

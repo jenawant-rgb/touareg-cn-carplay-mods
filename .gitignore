@@ -5,6 +5,7 @@
 /USB/改装设置（Windows）.exe
 src/out/
 src/hud-java/out/
+src/cloudsense/out/
 src/hud-java/VWClusterNav_*.jar
 src/popup-filter-java/out/
 src/popup-filter-java/*.jar
