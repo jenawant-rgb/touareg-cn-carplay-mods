@@ -968,11 +968,43 @@ dialog.mapdialog[open] {
 .maintenance-result.warn { color: #8b5b0b; }
 .maintenance-form .link { margin: 0; padding: 0; }
 
-.parking-history { margin-top: 12px; }
-.parking-history-toggle { width: 100%; }
+.parking-card { padding: 0; overflow: hidden; background: linear-gradient(112deg, white 45%, #edf6f2); }
+.parking-main {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  min-height: 0;
+  padding: 18px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.parking-main strong { display: block; margin-top: 2px; }
+.parking-main > svg:last-child { margin-left: auto; }
+.parking-history-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+  min-height: 0;
+  margin: 0 18px;
+  padding: 11px 0 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+}
+.parking-history-trigger small { margin-left: auto; font-size: 12px; }
+dialog.historydialog { width: min(94vw, 530px); padding: 16px; overflow: auto; }
+dialog.historydialog h2 { margin: 0 50px 4px 0; }
+dialog.historydialog > small { display: block; margin-bottom: 10px; }
 .parking-history-list { margin-top: 8px; }
 .parking-history-list .record { width: 100%; text-align: left; }
-.turn-up { transform: rotate(-90deg); transition: transform .15s; }
 
 .tire-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .tire-grid > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px; }

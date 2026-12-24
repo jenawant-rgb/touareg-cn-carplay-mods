@@ -197,7 +197,7 @@ function loadAmap(amap) {
   }
   return amapLoaderPromise;
 }
-function Parking({ row, amap }) {
+function Parking({ row, amap, history = [] }) {
   const [open, setOpen] = useState(false);
   const [mapError, setMapError] = useState("");
   const mapDialog = useRef(null);
@@ -299,24 +299,27 @@ function Parking({ row, amap }) {
 
   return (
     <>
-      <button
-        className="card parking"
-        type="button"
-        onClick={() => setOpen(true)}
-      >
-        <span className="symbol">
-          <MapPin />
-        </span>
-        <div>
-          <small>{row ? "最后停车 · " + date(row.captured) : "停车位置"}</small>
-          <strong>
-            {p
-              ? p.label || address || (addressFailed ? "地址暂不可用" : "正在获取地址…")
-              : "位置不可用（车机未上报有效坐标）"}
-          </strong>
-        </div>
-        <ArrowUpRight />
-      </button>
+      <div className="card parking-card">
+        <button
+          className="parking-main"
+          type="button"
+          onClick={() => setOpen(true)}
+        >
+          <span className="symbol">
+            <MapPin />
+          </span>
+          <div>
+            <small>{row ? "最后停车 · " + date(row.captured) : "停车位置"}</small>
+            <strong>
+              {p
+                ? p.label || address || (addressFailed ? "地址暂不可用" : "正在获取地址…")
+                : "位置不可用（车机未上报有效坐标）"}
+            </strong>
+          </div>
+          <ArrowUpRight />
+        </button>
+        <ParkingHistory items={history} amap={amap} />
+      </div>
       <dialog
         ref={mapDialog}
         className="mapdialog"
@@ -350,17 +353,25 @@ function Parking({ row, amap }) {
   );
 }
 function ParkingHistory({ items = [], amap }) {
-  const [expanded, setExpanded] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [addresses, setAddresses] = useState({});
   const [selected, setSelected] = useState(null);
   const [mapError, setMapError] = useState("");
-  const dialog = useRef(null);
+  const listDialog = useRef(null);
+  const mapDialog = useRef(null);
   const mapDiv = useRef(null);
   const mapObj = useRef(null);
   const locationKey = items.map((x) => x.lat + "," + x.lon).join("|");
 
   useEffect(() => {
-    if (!expanded || !items.length || !amap || !amap.key) return;
+    const dialog = listDialog.current;
+    if (!dialog) return;
+    if (listOpen && !dialog.open) dialog.showModal();
+    if (!listOpen && dialog.open) dialog.close();
+  }, [listOpen]);
+
+  useEffect(() => {
+    if (!listOpen || !items.length || !amap || !amap.key) return;
     let cancelled = false;
     loadAmap(amap)
       .then((AMap) => {
@@ -384,11 +395,11 @@ function ParkingHistory({ items = [], amap }) {
         }
       });
     return () => { cancelled = true; };
-  }, [expanded, locationKey, amap && amap.key]);
+  }, [listOpen, locationKey, amap && amap.key]);
 
   useEffect(() => {
     if (!selected) return;
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (mapDialog.current && !mapDialog.current.open) mapDialog.current.showModal();
     let cancelled = false;
     if (!amap || !amap.key) {
       setMapError("高德地图未配置");
@@ -416,21 +427,44 @@ function ParkingHistory({ items = [], amap }) {
 
   if (!items.length) return null;
   return (
-    <div className="parking-history">
-      <button type="button" className="record parking-history-toggle" onClick={() => setExpanded((v) => !v)}>
-        <span className="symbol"><History /></span>
-        <div>
-          <strong>最近停车地点</strong>
-          <small>{expanded ? "收起列表" : "查看 " + items.length + " 个已记录的停车位置"}</small>
-        </div>
-        <ChevronRight size={18} className={expanded ? "turn-up" : ""} />
+    <>
+      <button
+        type="button"
+        className="parking-history-trigger"
+        onClick={() => setListOpen(true)}
+      >
+        <span>最近停车地点</span>
+        <small>{items.length} 个已记录位置</small>
+        <ChevronRight size={16} aria-hidden="true" />
       </button>
-      {expanded && (
+      <dialog
+        ref={listDialog}
+        className="historydialog"
+        onClose={() => setListOpen(false)}
+      >
+        <button
+          className="close"
+          type="button"
+          aria-label="关闭停车地点列表"
+          onClick={() => listDialog.current?.close()}
+        >
+          <X />
+        </button>
+        <h2>最近停车地点</h2>
+        <small>按最近停车时间排序 · 点击一项查看地图</small>
         <div className="parking-history-list">
           {items.map((item) => {
             const key = item.lat + "," + item.lon;
             return (
-              <button type="button" className="record" key={key} onClick={() => setSelected(item)}>
+              <button
+                type="button"
+                className="record"
+                key={key}
+                onClick={() => {
+                  listDialog.current?.close();
+                  setSelected(item);
+                }}
+              >
                 <span className="symbol"><MapPin /></span>
                 <div>
                   <strong>{addresses[key] || "正在获取地址…"}</strong>
@@ -441,21 +475,30 @@ function ParkingHistory({ items = [], amap }) {
             );
           })}
         </div>
-      )}
+      </dialog>
       <dialog
-        ref={dialog}
+        ref={mapDialog}
         className="mapdialog"
         onClose={() => setSelected(null)}
       >
-        <button className="close" type="button" aria-label="关闭停车地图" onClick={() => dialog.current?.close()}>
+        <button
+          className="close"
+          type="button"
+          aria-label="关闭停车地图"
+          onClick={() => mapDialog.current?.close()}
+        >
           <X />
         </button>
         <h3><MapPin />{selected ? "停车位置 · " + date(selected.time) : "停车位置"}</h3>
         <div ref={mapDiv} className="amapbox" />
         {mapError && <p className="notice" role="alert">{mapError}</p>}
-        <small>{selected ? addresses[selected.lat + "," + selected.lon] || "地址暂不可用" : ""} · 高德地图</small>
+        <small>
+          {selected
+            ? (addresses[selected.lat + "," + selected.lon] || "地址暂不可用") + " · 高德地图"
+            : ""}
+        </small>
       </dialog>
-    </div>
+    </>
   );
 }
 const actions = { closeWindows: "关闭车窗", lock: "锁车" };
@@ -616,8 +659,7 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
           </small>
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
-        <Parking row={parking} amap={amap} />
-        <ParkingHistory items={parkingHistory} amap={amap} />
+        <Parking row={parking} amap={amap} history={parkingHistory} />
         <Telemetry d={d} />
       </div>
     </>
