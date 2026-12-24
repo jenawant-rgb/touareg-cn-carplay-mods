@@ -232,6 +232,22 @@ public final class VoiceClimateE2ETest {
         testProbeAllVo(ctrl, mdns);
 
         testVehicleHealth(ctrl);
+        MockCarComfortService.rejectLockSubscription = true;
+        ClimateController fallback = new ClimateController();
+        try {
+            check("RDK fallback bind", fallback.bindForTest(), "bind");
+            DsiAllVoProbe.SharedBinding[] all = fallback.getExtController().getExtBindingSnapshots();
+            boolean rdkOnly = false;
+            for (int i = 0; i < all.length; i++) {
+                if (all[i] != null && "DSICarComfort".equals(all[i].key)) {
+                    rdkOnly = all[i].coreAttrs.length == 1 && all[i].coreAttrs[0] == DSICarComfort.ATTR_RDKTIREDISPLAY;
+                }
+            }
+            check("Rejected lock subscription retains RDK", rdkOnly, "missing tire subscription");
+        } finally {
+            fallback.getExtController().cleanup();
+            MockCarComfortService.rejectLockSubscription = false;
+        }
         testReadback();
         testV255AuditFixes(mdns);
         System.out.println("=== VWVoiceClimate E2E: PASS=" + passCount + " FAIL=" + failCount + " ===");
@@ -319,7 +335,8 @@ public final class VoiceClimateE2ETest {
             DsiAllVoProbe.SharedBinding b = bindings[i];
             if ("DSICarComfort".equals(b.key)) {
                 tires = (DSICarComfortListener)b.listener;
-                check("Only RDK stays subscribed", b.coreAttrs.length == 1 && b.coreAttrs[0] == 37, b.key);
+                check("RDK primary + read-only lock candidate", b.coreAttrs.length == 2 && b.coreAttrs[0] == 37
+                    && b.coreAttrs[1] == DSICarComfort.ATTR_DOORLOCKINGLOCKSTATUS, b.key);
             } else if ("DSICarVehicleStates".equals(b.key)) {
                 oil = (DSICarVehicleStatesListener)b.listener;
                 check("Only oil level stays subscribed", b.coreAttrs.length == 1 && b.coreAttrs[0] == 2, b.key);
@@ -806,7 +823,17 @@ public final class VoiceClimateE2ETest {
             srv2.start();
             Thread.sleep(200L);
             try {
+                DoorLockingLockStatus lockTest = new DoorLockingLockStatus();
+                lockTest.vehicleLockState = 17;
+                ((DSICarComfortListener) binding(ctrl.getExtController(), "DSICarComfort")).updateDoorLockingLockStatus(lockTest, 1);
+                String lockSnap = httpReq(port2, "GET", "/snapshot", null, null);
+                check("Lock candidate stays numeric and unclassified",
+                    lockSnap.indexOf("\"lockCandidateCode\":17") >= 0 && lockSnap.indexOf("\"locked\":") < 0,
+                    "unexpected lock classification");
+                ((DSICarComfortListener) binding(ctrl.getExtController(), "DSICarComfort")).updateDoorLockingLockStatus(lockTest, 2);
                 String snapOpen = httpReq(port2, "GET", "/snapshot", null, null);
+                check("Invalid lock frame immediately clears the candidate",
+                    snapOpen.indexOf("\"lockCandidateCode\":null") >= 0, "candidate persisted");
                 check("HTTP GET /snapshot forgetAlert when windows/roof/trunk open",
                     snapOpen.indexOf("200 OK") >= 0
                     && snapOpen.indexOf("\"windowsOpen\":true") >= 0

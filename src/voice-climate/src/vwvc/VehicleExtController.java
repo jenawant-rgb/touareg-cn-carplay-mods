@@ -30,6 +30,9 @@ final class VehicleExtController {
     static final int SERVICE_COUNT = 9;
     private VehicleHealth health = new VehicleHealth();
     private volatile DsiAllVoProbe.SharedBinding tires, oil;
+    // Local diagnostic only. No enum-to-locked mapping until verified on this firmware.
+    private int lockCandidate = -1;
+    private long lockCandidateStamp;
 
     // 可被离线单测覆盖的文件路径（实车默认路径）
     static String dashStatePath = "/tmp/dash.state";
@@ -302,6 +305,19 @@ final class VehicleExtController {
             if (svc == null) return null;
             DSIListener listener = makeListener(lc, key);
             int[] attrs = new int[] { id };
+            if ("DSICarComfort".equals(key)) {
+                int lockId = getStaticInt(sc, "ATTR_DOORLOCKINGLOCKSTATUS", -1);
+                if (lockId >= 0 && lockId != id) {
+                    int[] extended = new int[] { id, lockId };
+                    try {
+                        set.invoke(svc, new Object[] { extended, listener });
+                        return new DsiAllVoProbe.SharedBinding(key, svc, sc, listener, extended);
+                    } catch (Throwable unsupported) {
+                        clearSub(svc, sc, extended, listener);
+                        synchronized (stateLock) { lockCandidateStamp = 0L; }
+                    }
+                }
+            }
             set.invoke(svc, new Object[] { attrs, listener });
             return new DsiAllVoProbe.SharedBinding(key, svc, sc, listener, attrs);
         } catch (Throwable ignored) { return null; }
@@ -358,6 +374,7 @@ final class VehicleExtController {
         clearReadOnly(oil); oil = null;
         synchronized (stateLock) {
             health = new VehicleHealth();
+            lockCandidateStamp = 0L;
             vpsTrunkTimestamp = pdcTrunkTimestamp = 0L;
             vpsTrunkOpen = pdcTrunkOpen = vpsTrunkValid = pdcTrunkValid = false;
             trunkGeneration = 0;
@@ -581,7 +598,11 @@ final class VehicleExtController {
         int rgbReqTx = -1;
         boolean validFlag = isValidFlag(args);
         synchronized (stateLock) {
-            if ("updateRDKTireDisplay".equals(name) || "updateOilLevelData".equals(name)
+            if ("updateDoorLockingLockStatus".equals(name)) {
+                lockCandidateStamp = 0L;
+                lockCandidate = validFlag && args.length == 2 ? readIntField(args[0], "vehicleLockState", -1) : -1;
+                if (lockCandidate >= 0) lockCandidateStamp = MonoTick.ms();
+            } else if ("updateRDKTireDisplay".equals(name) || "updateOilLevelData".equals(name)
                 || "updateSIAOilInspection".equals(name) || "updateSIAServiceData".equals(name)) {
                 health.update(name, args, MonoTick.ms());
             } else if ("updateVPSVideoInfo".equals(name) || "updatePDCInfo".equals(name)) {
@@ -1747,7 +1768,9 @@ final class VehicleExtController {
             if (set == null || clear == null) return null;
             Class lc = Class.forName(b.svcCls.getName() + "Listener");
             Object l = Proxy.newProxyInstance(b.listener.getClass().getClassLoader(), new Class[] { lc }, one);
-            request = new Object[] { b.coreAttrs, l };
+            // A one-shot tire query must not request lock data.
+            int[] queryAttrs = kind == TIRE ? new int[] { b.coreAttrs[0] } : b.coreAttrs;
+            request = new Object[] { queryAttrs, l };
             set.invoke(b.svc, request);
             result = one.finish();
         } catch (InterruptedException interrupted) {
@@ -2218,6 +2241,9 @@ final class VehicleExtController {
             sb.append(",\"windowsOpen\":").append(winOpen);
             sb.append(",\"roofOpen\":").append(rfOpen);
             sb.append(",\"doorsOpen\":").append(drOpen);
+            sb.append(",\"lockCandidateCode\":");
+            if (openingsFresh(lockCandidateStamp)) sb.append(lockCandidate);
+            else sb.append("null");
             sb.append(",\"trunkOpen\":").append(trkOpen);
             sb.append(",\"airOpeningsKnown\":").append(airOpeningsValid);
             sb.append(",\"trunkKnown\":").append(trkValid);

@@ -4,8 +4,14 @@ import org.dsi.ifc.global.CarViewOption;
 import vwvc.MockDsiEnv;
 
 public final class MockCarComfortService implements DSICarComfort {
+    public static boolean rejectLockSubscription;
     public void setNotification(int[] attrs, DSIListener l) {
         if (MockDsiEnv.readback(l, attrs)) return;
+        if (rejectLockSubscription && attrs != null) {
+            for (int j = 0; j < attrs.length; j++) {
+                if (attrs[j] == ATTR_DOORLOCKINGLOCKSTATUS) throw new IllegalArgumentException("no lock attribute");
+            }
+        }
         MockDsiEnv.comfortSetCount++;
         MockDsiEnv.comfortListener = (DSICarComfortListener) l;
         if (attrs != null && l instanceof DSICarComfortListener) {
