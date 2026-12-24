@@ -25,6 +25,8 @@ final class CloudSenseSnapshot {
         Boolean doorsOpen = null, windowsOpen = null, roofOpen = null, trunkOpen = null;
         Boolean gearP = null;
         Integer gearMode = null;
+        Double batteryVoltage = null;
+        Boolean ignition = null;
         Double gpsLat = null, gpsLon = null;
 
         HashMap hf = asMap(callbackValue(services, "DSICarVehicleStates", "updateDynamicVehicleInfoHighFrequent"));
@@ -40,6 +42,9 @@ final class CloudSenseSnapshot {
                 gearMode = new Integer(gm.intValue());
                 gearP = new Boolean(gm.intValue() == 1);
             }
+            Number bv = num(mid.get("batteryVoltage"));
+            if (bv != null && bv.doubleValue() >= 5.0 && bv.doubleValue() <= 30.0)
+                batteryVoltage = new Double(bv.doubleValue());
             Double ct = numd(mid.get("acInteriorTemperature"));
             if (ct != null && ct.doubleValue() >= -40.0 && ct.doubleValue() <= 85.0) cabin = ct;
             Boolean d0 = bool(mid.get("doorStateDriver"));
@@ -75,6 +80,15 @@ final class CloudSenseSnapshot {
                 speed.doubleValue() < 0.05
                     && (gearMode.intValue() == 1 || gearMode.intValue() == 3)
             );
+        HashMap clamp = asMap(callbackValue(services, "DSIPowerManagement", "updateClampSignal"));
+        if (clamp != null) {
+            Object c15 = clamp.get("clamp15");
+            if (c15 instanceof Boolean) ignition = (Boolean) c15;
+            else {
+                Number n = num(c15);
+                if (n != null) ignition = new Boolean(n.intValue() != 0);
+            }
+        }
 
         HashMap tank = asMap(callbackValue(services, "DSICarKombi", "updateBCTankLevel1"));
         if (tank != null && stateOk(tank, "state")) {
@@ -191,6 +205,8 @@ final class CloudSenseSnapshot {
         b.append(",\"rr\":").append(numOrNull(tires[3])).append("}");
         if (gearMode != null) b.append(",\"gearTransMode\":").append(gearMode.intValue());
         if (lowPower != null) b.append(",\"lowPower\":").append(lowPower.booleanValue());
+        if (batteryVoltage != null) b.append(",\"batteryVoltageV\":").append(batteryVoltage.toString());
+        if (ignition != null) b.append(",\"ignition\":").append(ignition.booleanValue());
         // Position accompanies driving and parked snapshots; invalid/stale fixes stay null.
         if (gpsLat != null && gpsLon != null) {
             b.append(",\"position\":{\"lat\":").append(gpsLat.toString());
