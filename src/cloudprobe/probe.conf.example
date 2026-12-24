@@ -1,0 +1,19 @@
+# VW_CloudProbe endpoint configuration (installed as probe.conf, mode 600).
+# The packaging step replaces token with the server DEVICE_KEY; never commit
+# a real token, VIN or location to this repository.
+cloud_host=mytouareg.ishere.cn
+cloud_connect_host=115.28.22.50
+cloud_port=443
+use_tls=1
+run_uid=65534
+token=REPLACE_WITH_DEVICE_KEY
+interval=5
+local_host=127.0.0.1
+local_port=6001
+# Optional light-mode source: VoiceClimate HTTP is tried first; if unavailable,
+# read the same-shaped snapshot object from this file (VW_CloudSense writes it).
+# local_snapshot_file=/tmp/cloudsense_snapshot.json
+
+# Optional: refresh bind_source from this interface IPv4 on every connect
+# (fixes stale DHCP address after hotspot/IP change on ecm1)
+# bind_interface=ecm1
