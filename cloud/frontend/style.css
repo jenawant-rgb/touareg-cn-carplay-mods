@@ -30,7 +30,7 @@ body.map-open {
   --gap: 14px;
   --page-gutter: 16px;
   --topbar-height: 74px;
-  --topbar-gap: 0px;
+  --topbar-gap: 16px;
   font-variant-numeric: tabular-nums;
 }
 html {
