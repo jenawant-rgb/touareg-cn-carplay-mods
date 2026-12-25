@@ -77,7 +77,7 @@ PWA 图标统一使用大众 VW 标：`vw.svg` 用于浏览器标签页，`vw-19
 
 - POST /api/snapshots 使用 Authorization: Bearer DEVICE_KEY，JSON 包含 captured（Unix 秒）、snapshot（车况对象）和可选的 position（lat、lon、label）。相同采集秒返回 409。超过 24 小时或未来超过 5 秒的记录拒绝。停车位置仅在采集端明确提供且车辆报告已停车时保存，内置 Python 采集端不读取 GPS。
 - POST /api/session 使用 JSON 字段 key 登录。GET /api/dashboard 读取车况。DELETE /api/session 退出。地址栏中不要放密钥。
-- **行程记录开关**：默认关闭（演示模式默认开启）。设置页开关调用 `POST /api/trip-recording`，JSON `{enabled: bool}`。只有开启后服务端才保存新完成的行程，不回填开启前的历史；关闭后 `tripRecording.enabled=false`，前端底部「行程」菜单置灰不可点击，已有记录保留但暂停记录新行程。
+- **行程记录开关**：默认关闭（演示模式默认开启）。设置页开关调用 `POST /api/trip-recording`，JSON `{enabled: bool}`。只有开启后服务端才保存新完成的行程，不回填开启前的历史；关闭后 `tripRecording.enabled=false`，前端底部「行程」菜单置灰不可点击，首页停车位置卡片也同步隐藏，已有记录保留但暂停记录新行程。
 - **删除行程**：`DELETE /api/trip/{start}` 写入 `trip_records.deleted_at` 完成逻辑删除；列表、详情、行程统计和按行程终点生成的停车历史都忽略已删除记录。重复删除幂等，未找到返回 404。启动时会为旧数据库自动补 `deleted_at` 列。
 - **修改密码**：`POST /api/password`（需登录 cookie）JSON `{current,new}`；验证当前密码后写 PBKDF2 哈希到 `settings` 表，保留当前会话、清掉其他 token。新密码至少 8 位。
 - **实时连接（2026-12-24）**：登录 cookie 鉴权后 `wss://<域名>/api/live` 连接即收到完整 dashboard JSON；每次 `POST /api/snapshots`、`/api/probe/snapshot`、失败上报或演示切换成功后，服务端立即向所有已认证连接广播。只有登录后可连；带 Origin 的浏览器连接会校验与 Host 同源。客户端断线按 1s→15s 退避重连，`visibilitychange` 时兜底刷新；收到 4401 回登录页。Nginx 的 `/api/live` 需 `proxy_http_version 1.1` + Upgrade/Connection，`proxy_read_timeout` 75s（已配置）。服务依赖加 `websockets==15.0.1`。

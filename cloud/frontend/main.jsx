@@ -578,7 +578,7 @@ function Sources({ row }) {
   );
 }
 
-function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory }) {
+function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory, tripEnabled }) {
   const d = row?.data ?? EMPTY,
     captured = row?.captured ?? null,
     delta = captured == null ? null : now - captured,
@@ -660,7 +660,9 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
           </small>
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
-        <Parking row={parking} amap={amap} history={parkingHistory} />
+        {tripEnabled && (
+          <Parking row={parking} amap={amap} history={parkingHistory} />
+        )}
         <Telemetry d={d} />
       </div>
     </>
@@ -1784,6 +1786,7 @@ function App() {
                 amap={state.amap}
                 maintenance={state.maintenance}
                 parkingHistory={state.parkingHistory}
+                tripEnabled={tripEnabled}
               />
             </div>}
           {tab === 1 && tripEnabled && (
