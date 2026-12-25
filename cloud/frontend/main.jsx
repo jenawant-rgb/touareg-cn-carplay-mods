@@ -8,6 +8,10 @@ import {
   Settings2,
   ChartColumn,
   MapPin,
+  Fuel,
+  Wrench,
+  KeyRound,
+  Smartphone,
   ChevronRight,
   History,
   LockKeyhole,
@@ -1154,7 +1158,10 @@ function PasskeySettings() {
   if (!status) return null;
   return (
     <div className="passkey-settings">
-      <h3>Face ID 登录</h3>
+      <h3>
+        <ScanFace size={18} aria-hidden="true" />
+        Face ID 登录
+      </h3>
       <small>
         {status.available
           ? `已开启（已绑定 ${status.count} 个通行密钥）。`
@@ -1211,7 +1218,10 @@ function PasswordForm() {
   }
   return (
     <form className="password-form" ref={formRef} onSubmit={submit}>
-      <h3>修改登录密码</h3>
+      <h3>
+        <KeyRound size={18} aria-hidden="true" />
+        修改登录密码
+      </h3>
       <label>
         当前密码
         <input name="current" type="password" required autoComplete="current-password" />
@@ -1482,7 +1492,10 @@ function TankCapacityForm({ value, reload }) {
   }
   return (
     <form className="password-form tank-form" onSubmit={submit}>
-      <h3>油箱容量</h3>
+      <h3>
+        <Fuel size={18} aria-hidden="true" />
+        油箱容量
+      </h3>
       <label>
         油箱容量（L）· 默认 90
         <input
@@ -1537,7 +1550,10 @@ function MaintenanceForm({ data, reload }) {
   }
   return (
     <form className="password-form maintenance-form" onSubmit={submit}>
-      <h3>保养里程</h3>
+      <h3>
+        <Wrench size={18} aria-hidden="true" />
+        保养里程
+      </h3>
       {data?.currentOdoKm != null && (
         <small>当前总里程：{data.currentOdoKm.toFixed(1)} km</small>
       )}
@@ -1813,7 +1829,7 @@ function App() {
           )}
           {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} analytics={state.analytics} latest={row?.data} />}
           {tab === 3 && (
-            <section>
+            <section className="settings-page">
               <h2>云·途锐设置</h2>
               <TripRecordingToggle enabled={tripEnabled} reload={reload} />
               {!state.demo && (
@@ -1827,7 +1843,7 @@ function App() {
               {state.demo ? (
                 <>
                   <h3>
-                    <Radio />
+                    <Radio size={18} aria-hidden="true" />
                     切换模拟场景
                   </h3>
                   {[
@@ -1853,7 +1869,10 @@ function App() {
                   ))}
                 </>
               ) : null}
-              <h3>添加到主屏幕</h3>
+              <h3>
+                <Smartphone size={18} aria-hidden="true" />
+                添加到主屏幕
+              </h3>
               <small>
                 iPhone 请在 Safari
                 分享菜单中选择“添加到主屏幕”。离线不保存私人车况。

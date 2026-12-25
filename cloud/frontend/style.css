@@ -1012,7 +1012,8 @@ dialog.mapdialog[open] {
   color: #7b2e10;
 }
 
-.trip-recording h3 { gap: 6px; }
+.settings-page h3 { gap: 6px; }
+.settings-page h3 > svg { flex: 0 0 auto; }
 .trip-switch {
   display: flex;
   width: 100%;
