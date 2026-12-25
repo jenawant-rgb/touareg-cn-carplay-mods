@@ -159,6 +159,8 @@ daily_stats = Table(
     Column("tire_min", JSON, nullable=False),
     Column("outside_sum", Float, nullable=False),
     Column("outside_count", Integer, nullable=False),
+    # Legacy 12V battery columns: kept only so existing database schemas still accept
+    # daily_stats inserts. The feature was removed; new rows stay zero.
     Column("battery_sum", Float, nullable=False),
     Column("battery_count", Integer, nullable=False),
     Column("battery_min", Float),
@@ -245,9 +247,6 @@ class Snapshot(BaseModel):
     outsideTempC: float | None = None
     oilTempC: float | None = None
     tires: dict[str, float | None] = Field(default_factory=dict)
-    batteryVoltageV: float | None = None
-    ignition: StrictBool | None = None
-    diagnostics: dict | None = None
     position: Position | None = None
 
     def clean(self):
@@ -274,14 +273,10 @@ class Snapshot(BaseModel):
             "outsideTempC": (-60, 80),
             "oilTempC": (-50, 220),
             "speedKmh": (0, 350),
-            "batteryVoltageV": (5, 30),
         }.items():
             data[k] = valid(getattr(self, k), *bounds)
         if data["speedKmh"] is None or (data["parked"] and data["speedKmh"] > 0):
             data["parked"] = None
-        data["ignition"] = self.ignition if self.dashValid else None
-        if self.diagnostics is not None:
-            data["diagnostics"] = self.diagnostics
         if self.position is not None:
             data["position"] = self.position.model_dump()
         return data
@@ -1319,20 +1314,6 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             if outside is not None:
                 stats["outside_sum"] = float(stats.get("outside_sum") or 0.0) + outside
                 stats["outside_count"] = int(stats.get("outside_count") or 0) + 1
-        voltage = _number(data.get("batteryVoltageV"))
-        if voltage is not None:
-            stats["battery_sum"] = float(stats.get("battery_sum") or 0.0) + voltage
-            stats["battery_count"] = int(stats.get("battery_count") or 0) + 1
-            stats["battery_min"] = (
-                voltage
-                if stats.get("battery_min") is None
-                else min(float(stats["battery_min"]), voltage)
-            )
-            stats["battery_max"] = (
-                voltage
-                if stats.get("battery_max") is None
-                else max(float(stats["battery_max"]), voltage)
-            )
         stats.update(
             tire_sum=sums,
             tire_count=counts,
@@ -1489,16 +1470,6 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 fuelStartPct=(stored_fuel.get(day) or {}).get("first_pct"),
                 fuelEndPct=(stored_fuel.get(day) or {}).get("last_pct"),
                 fuelFirstAt=(stored_fuel.get(day) or {}).get("first_at"),
-                battery=dict(
-                    avgV=(
-                        round(row["battery_sum"] / row["battery_count"], 2)
-                        if row["battery_count"]
-                        else None
-                    ),
-                    minV=row["battery_min"],
-                    maxV=row["battery_max"],
-                    count=row["battery_count"] or 0,
-                ),
             )
         for start, end, km in trip_rows:
             day = local_day(start)
@@ -1517,7 +1488,6 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                     fuelStartPct=None,
                     fuelEndPct=None,
                     fuelFirstAt=None,
-                    battery=dict(avgV=None, minV=None, maxV=None, count=0),
                 ),
             )
             item["km"] = round(item["km"] + km, 1)
@@ -1872,10 +1842,6 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         except (TypeError, ValueError):
             alerts_seen = 0
         daily = daily_summary()
-        diagnostics = next(
-            (row["data"].get("diagnostics") for row in rows if row["data"].get("diagnostics")),
-            None,
-        )
         latest_parked = next(
             (row for row in rows if row["data"].get("parked") is True), None
         )
@@ -1920,7 +1886,6 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 week=week_summary(daily, now),
                 tire=tire_summary(daily),
             ),
-            diagnostics=diagnostics,
             maintenance=maintenance_payload(rows),
             parkingHistory=parking_history_payload(rows),
             alerts=alerts[::-1][:50],

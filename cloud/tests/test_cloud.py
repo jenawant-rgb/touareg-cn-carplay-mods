@@ -846,33 +846,25 @@ def test_pwa_shell_cache_policy(tmp_path):
         )
 
 
-def test_battery_voltage_candidate_and_daily_stats(client):
+def test_daily_stats_tire_and_outside_after_battery_removal(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success
     payload = sample(
         now,
         tires={"fl": 2.4, "fr": 2.5, "rl": 2.3, "rr": 2.2},
-        batteryVoltageV=12.4,
-        ignition=True,
         outsideTempC=5.0,
     )
     assert client.post("/api/snapshots", json=payload, headers=AUTH).is_success
     view = client.get("/api/dashboard").json()
     latest = view["history"][0]["data"]
-    assert latest["batteryVoltageV"] == 12.4
-    assert latest["ignition"] is True
+    assert "batteryVoltageV" not in latest
+    assert "ignition" not in latest
     day = time.strftime("%Y-%m-%d", time.gmtime(now + 8 * 3600))
     row = next(d for d in view["analytics"]["days"] if d["day"] == day)
     assert row["tire"]["fl"] == 2.4
     assert row["tire"]["fr"] == 2.5
     assert row["outsideTempC"] == 5.0
-    assert row["battery"]["avgV"] == 12.4
-    assert row["battery"]["count"] == 1
-
-    # Out-of-range voltage is a probe candidate, so it must be dropped rather than shown.
-    bad = sample(now + 1, batteryVoltageV=90)
-    assert client.post("/api/snapshots", json=bad, headers=AUTH).is_success
-    assert client.get("/api/dashboard").json()["history"][0]["data"]["batteryVoltageV"] is None
+    assert "battery" not in row
 
 
 def test_trip_records_and_daily_rollup_survive_snapshot_cleanup(tmp_path):
@@ -1075,11 +1067,14 @@ def test_week_fuel_average_excludes_mileage_before_fuel_tracking(tmp_path):
             assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
         today = date(*time.gmtime(now + 8 * 3600)[:3])
         yday = (today - timedelta(days=1)).isoformat()
+        # 今天本地时间过去的秒数；昨天中午总落在本周（周五跑）且早于今天燃油记录。
+        local_seconds = (now + 8 * 3600) % 86400
+        yday_noon = now - local_seconds - 86400 + 12 * 3600
         for day in (yday,):
             with sqlite3.connect(db) as conn:
                 conn.execute(
                     "insert into trip_records(start,end,km,payload,recorded) values(?,?,?,?,?)",
-                    (now - 20 * 3600, now - 20 * 3600 + 600, 100.0, _json.dumps({}), now),
+                    (yday_noon, yday_noon + 600, 100.0, _json.dumps({}), now),
                 )
         week = c.get("/api/dashboard").json()["analytics"]["week"]
         assert week["km"] == 104.0
@@ -1224,20 +1219,6 @@ def test_pwa_icons_use_vw_logo():
     html = (public.parent / "index.html").read_text()
     assert 'rel="apple-touch-icon" sizes="180x180" href="/vw-180.png"' in html
     assert 'rel="icon" type="image/svg+xml" href="/vw.svg"' in html
-
-
-def test_dsi_discovery_diagnostics_round_trip(client):
-    now = int(time.time())
-    assert client.post("/api/session", json={"key": OWNER}).is_success
-    p = sample(now)
-    p["snapshot"]["diagnostics"] = {
-        "catalog": {"services": {"DSIPowerManagement": {"attrs": ["ATTR_BEMSTATE"]}}},
-        "callbacks": {"DSIPowerManagement": {"updateClampSignal": {"valid": 1, "value": {"clamp15": True}}}},
-    }
-    assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
-    view = client.get("/api/dashboard").json()
-    assert view["history"][0]["data"]["diagnostics"]["catalog"]["services"]["DSIPowerManagement"]["attrs"] == ["ATTR_BEMSTATE"]
-    assert view["diagnostics"] == view["history"][0]["data"]["diagnostics"]
 
 
 def test_probe_snapshot_batch_uses_original_times_and_dedupes(client):

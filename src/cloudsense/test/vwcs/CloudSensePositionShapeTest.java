@@ -24,8 +24,7 @@ public final class CloudSensePositionShapeTest {
         String json = "{\"services\":{"
             + "\"DSICarVehicleStates\":{\"callbacks\":{"
             + "\"updateDynamicVehicleInfoHighFrequent\":{\"valid\":1,\"value\":{\"vehicleSpeed\":0.0}},"
-            + "\"updateDynamicVehicleInfoMidFrequent\":{\"valid\":1,\"value\":{\"automaticGearShiftTransMode\":1,\"batteryVoltage\":12.6}}}},"
-            + "\"DSIPowerManagement\":{\"callbacks\":{\"updateClampSignal\":{\"valid\":1,\"value\":{\"clamp15\":true,\"clamp50\":false}}}},"
+            + "\"updateDynamicVehicleInfoMidFrequent\":{\"valid\":1,\"value\":{\"automaticGearShiftTransMode\":1}}}},"
             + "\"DSIPositionInformation\":{\"callbacks\":{\"updateSoPosPosition\":{\"valid\":1,\"value\":{"
             + "\"state\":2,\"usedSatellites\":21,"
             + "\"latitude\":{\"trueValue\":447451791,\"censoredValue\":-3541},"
@@ -34,16 +33,7 @@ public final class CloudSensePositionShapeTest {
         Object parsed = JsonLite.parse(out); // must be one valid JSON object
         if (!out.contains("\"position\":{\"lat\":37.50497586093843,\"lon\":121.36122297495604,\"label\":\"\"}"))
             throw new AssertionError("missing position in " + out);
-        if (!out.contains("\"batteryVoltageV\":12.6"))
-            throw new AssertionError("missing battery voltage in " + out);
-        if (!out.contains("\"ignition\":true"))
-            throw new AssertionError("missing ignition in " + out);
         if (parsed == null) throw new AssertionError("parse failed");
-        String withDiag = CloudSenseSnapshot.buildWithDiagnostics(
-            json, "{\"services\":{\"DSIPowerManagement\":{\"attrs\":[\"ATTR_BEMSTATE\"]}}}");
-        if (withDiag.indexOf("\"diagnostics\":{\"catalog\":") < 0)
-            throw new AssertionError("missing diagnostics field");
-        if (JsonLite.parse(withDiag) == null) throw new AssertionError("diagnostics JSON invalid");
         System.out.println("CloudSensePositionShapeTest PASS lon=" + lon + " lat=" + lat);
     }
 }
