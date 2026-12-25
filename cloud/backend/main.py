@@ -1479,6 +1479,10 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         first = next((d for d in days if d.get("fuelStartPct") is not None), None)
         last = next((d for d in reversed(days) if d.get("fuelEndPct") is not None), None)
         km = round(sum(d["km"] for d in days), 1)
+        fuel_km = round(
+            sum(d["km"] for d in days if first is not None and d["day"] >= first["day"]),
+            1,
+        )
         drive_sec = int(sum(d["driveSec"] for d in days))
         tracking_start = (first or {}).get("fuelFirstAt")
         added = round(
@@ -1498,8 +1502,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             tank = tank_capacity()
             if used_pct > 0:
                 liters = round(used_pct / 100 * tank, 1)
-                if km >= 5:
-                    candidate = round(liters / km * 100, 1)
+                if fuel_km >= 1:
+                    candidate = round(liters / fuel_km * 100, 1)
                     if 1 <= candidate <= 50:
                         avg_l100 = candidate
             if (
@@ -1512,6 +1516,7 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             startDay=start_day,
             days=len(days),
             km=km,
+            fuelKm=fuel_km,
             driveSec=drive_sec,
             tripCount=sum(d["tripCount"] for d in days),
             fuelStartPct=(first or {}).get("fuelStartPct"),

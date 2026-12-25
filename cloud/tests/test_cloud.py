@@ -1042,3 +1042,36 @@ def test_trip_oil_warmup_measurement(client):
     trip = client.get("/api/dashboard").json()["trips"][0]
     assert trip["oilStartC"] == 45
     assert trip["oilWarmupSec"] == 60
+
+
+def test_week_fuel_average_excludes_mileage_before_fuel_tracking(tmp_path):
+    import json as _json
+    import sqlite3
+    from datetime import date, timedelta
+
+    db = tmp_path / "week.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        # A new-day trip is the first day with a fuel reading: 0.9 L over 4 km.
+        posts = [
+            sample(now - 150, parked=True, speedKmh=0, odoKm=1000, fuelPct=57, rangeKm=400),
+            sample(now - 120, parked=False, speedKmh=20, odoKm=1000, fuelPct=57, rangeKm=400),
+            sample(now - 90, parked=True, speedKmh=0, odoKm=1004, fuelPct=56, rangeKm=390),
+        ]
+        for p in posts:
+            assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
+        today = date(*time.gmtime(now + 8 * 3600)[:3])
+        yday = (today - timedelta(days=1)).isoformat()
+        for day in (yday,):
+            with sqlite3.connect(db) as conn:
+                conn.execute(
+                    "insert into trip_records(start,end,km,payload,recorded) values(?,?,?,?,?)",
+                    (now - 20 * 3600, now - 20 * 3600 + 600, 100.0, _json.dumps({}), now),
+                )
+        week = c.get("/api/dashboard").json()["analytics"]["week"]
+        assert week["km"] == 104.0
+        assert week["fuelKm"] == 4.0
+        assert week["avgL100"] == 22.5
+        assert week["estimatedRangeKm"] == 224
