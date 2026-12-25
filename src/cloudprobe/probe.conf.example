@@ -13,9 +13,10 @@ local_port=6001
 # Optional light-mode source: VoiceClimate HTTP is tried first; if unavailable,
 # read the same-shaped snapshot object from this file (VW_CloudSense writes it).
 # local_snapshot_file=/tmp/cloudsense_snapshot.json
-# Offline queue defaults to /tmp/cloudprobe_spool (RAM; survives network loss
-# until reboot). Override only if you have a writable, wear-safe location.
-# spool_dir=/tmp/cloudprobe_spool
+# Offline queue is auto-selected: a writable /fs/sda0|sdb0|usb0_0|usb1_0 gets
+# <mount>/cloudprobe_spool; otherwise flat files in /tmp (RAM, cleared on reboot).
+# Override only if you have a specific writable, wear-safe directory.
+# spool_dir=/fs/sda0/cloudprobe_spool
 
 # Optional: refresh bind_source from this interface IPv4 on every connect
 # (fixes stale DHCP address after hotspot/IP change on ecm1)

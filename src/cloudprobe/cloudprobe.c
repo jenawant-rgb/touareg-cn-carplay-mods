@@ -56,6 +56,7 @@ struct config {
     char bind_interface[32];
     char local_snapshot_file[128];
     char spool_dir[160];
+    int spool_dir_explicit;
 };
 
 static char request_buf[REQUEST_CAP];
@@ -118,7 +119,7 @@ static int load_config(const char *path, struct config *c) {
     c->local_port = 6001;
     c->use_tls = 0;
     c->run_uid = 65534;
-    snprintf(c->spool_dir, sizeof(c->spool_dir), "/tmp/cloudprobe_spool");
+    snprintf(c->spool_dir, sizeof(c->spool_dir), "/tmp");
 
     f = fopen(path, "r");
     if (!f) return 0;
@@ -172,6 +173,7 @@ static int load_config(const char *path, struct config *c) {
             snprintf(c->local_snapshot_file, sizeof(c->local_snapshot_file), "%s", value);
         } else if (!strcmp(key, "spool_dir")) {
             snprintf(c->spool_dir, sizeof(c->spool_dir), "%s", value);
+            c->spool_dir_explicit = 1;
         }
     }
     fclose(f);
@@ -684,13 +686,15 @@ static void log_line(const char *what, long long seq, long long uptime, int stat
 }
 
 static int spool_name_ms(const char *name, long long *ms) {
-    size_t n = strlen(name);
-    size_t i;
+    size_t n, i;
     long long v = 0;
-    if (n < 7 || strcmp(name + n - 5, ".json") != 0) return 0;
+    const char *p = name + 11;
+    if (strncmp(name, "cloudprobe_", 11) != 0) return 0;
+    n = strlen(p);
+    if (n < 7 || strcmp(p + n - 5, ".json") != 0) return 0;
     for (i = 0; i < n - 5; i++) {
-        if (name[i] < '0' || name[i] > '9' || v > 99999999999999LL) return 0;
-        v = v * 10 + (name[i] - '0');
+        if (p[i] < '0' || p[i] > '9' || v > 99999999999999LL) return 0;
+        v = v * 10 + (p[i] - '0');
     }
     if (ms) *ms = v;
     return 1;
@@ -773,21 +777,19 @@ static long long snapshot_ts_ms(const char *snapshot) {
 static int spool_enqueue(const struct config *c, long long ts_ms, const char *snapshot) {
     char name[64];
     char path[512];
-    char tmp[520];
     FILE *f;
     size_t len;
     if (!c->spool_dir[0] || !snapshot) return 0;
     if (ts_ms <= 0) ts_ms = epoch_seconds() * 1000LL;
-    snprintf(name, sizeof(name), "%016lld.json", ts_ms);
+    snprintf(name, sizeof(name), "cloudprobe_%016lld.json", ts_ms);
     snprintf(path, sizeof(path), "%s/%s", c->spool_dir, name);
     if (access(path, F_OK) == 0) return 1;
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     len = strlen(snapshot);
-    f = fopen(tmp, "w");
+    f = fopen(path, "w");
     if (!f) return 0;
-    if (fwrite(snapshot, 1, len, f) != len) { fclose(f); unlink(tmp); return 0; }
-    if (fclose(f) != 0) { unlink(tmp); return 0; }
-    if (rename(tmp, path) != 0) { unlink(tmp); return 0; }
+    if (fwrite(snapshot, 1, len, f) != len) { fclose(f); unlink(path); return 0; }
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) { fclose(f); unlink(path); return 0; }
+    if (fclose(f) != 0) { unlink(path); return 0; }
     spool_prune(c, epoch_seconds() * 1000LL);
     return 1;
 }
@@ -816,7 +818,7 @@ static int spool_cmp_name(const void *a, const void *b) {
 /* POST up to SPOOL_BATCH oldest queued snapshots as {"items":[...]}. */
 static int spool_flush(const struct config *c, char *response, size_t response_cap,
                        int *status_out) {
-    char names[SPOOL_BATCH][32];
+    char names[SPOOL_BATCH][64];
     int included[SPOOL_BATCH];
     DIR *dir;
     struct dirent *ent;
@@ -879,6 +881,63 @@ static int spool_flush(const struct config *c, char *response, size_t response_c
     return count;
 }
 
+static int spool_dir_is_dir(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static int spool_dir_writable(const char *dir) {
+    char path[512];
+    FILE *f;
+    if (!spool_dir_is_dir(dir)) return 0;
+    snprintf(path, sizeof(path), "%s/.cloudprobe_write_probe", dir);
+    f = fopen(path, "w");
+    if (!f) return 0;
+    if (fputs("probe", f) == EOF) { fclose(f); unlink(path); return 0; }
+    if (fclose(f) != 0) { unlink(path); return 0; }
+    unlink(path);
+    return 1;
+}
+
+static int spool_prepare_dir(const char *dir) {
+    if (strcmp(dir, "/tmp") == 0) return spool_dir_writable(dir);
+    if (!spool_dir_is_dir(dir) && mkdir(dir, 0777) != 0 && errno != EEXIST) return 0;
+    chmod(dir, 0777);
+    return spool_dir_writable(dir);
+}
+
+/* Prefer a writable permanently-attached SD/USB. Do not put the spool on
+   /mnt/app: it is read-only at boot and eMMC high-frequency writes are banned.
+   Fall back to flat files in /tmp (no mkdir/rename support there). */
+static void spool_select_dir(struct config *c) {
+    static const char *bases[] = {"/fs/sda0", "/fs/sdb0", "/fs/usb0_0", "/fs/usb1_0"};
+    char candidate[180];
+    int i;
+    if (c->spool_dir_explicit) {
+        if (spool_prepare_dir(c->spool_dir)) return;
+        c->spool_dir_explicit = 0;
+    }
+    for (i = 0; i < 4; i++) {
+        struct config probe;
+        snprintf(candidate, sizeof(candidate), "%s/cloudprobe_spool", bases[i]);
+        if (!spool_dir_is_dir(candidate)) continue;
+        probe = *c;
+        snprintf(probe.spool_dir, sizeof(probe.spool_dir), "%s", candidate);
+        if (spool_dir_writable(candidate) && spool_has_pending(&probe)) {
+            snprintf(c->spool_dir, sizeof(c->spool_dir), "%s", candidate);
+            return;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        snprintf(candidate, sizeof(candidate), "%s/cloudprobe_spool", bases[i]);
+        if (spool_prepare_dir(candidate)) {
+            snprintf(c->spool_dir, sizeof(c->spool_dir), "%s", candidate);
+            return;
+        }
+    }
+    snprintf(c->spool_dir, sizeof(c->spool_dir), "/tmp");
+}
+
 int main(int argc, char **argv) {
     struct config c;
     const char *path = "/mnt/app/eso/bin/apps/cloudprobe/probe.conf";
@@ -895,11 +954,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cloudprobe: cannot read config %s\n", path);
         return 2;
     }
-    /* /mnt/app is read-only by policy (and eMMC wear must be avoided), so the
-       offline spool lives in /tmp RAM. It survives network loss until reboot. */
-    if (c.spool_dir[0]) {
-        if (mkdir(c.spool_dir, 0777) == 0 || errno == EEXIST) chmod(c.spool_dir, 0777);
-    }
+    spool_select_dir(&c);
+    printf("cloudprobe spool_dir=%s\n", c.spool_dir);
+    fflush(stdout);
     snprintf(connect_bind_source, sizeof(connect_bind_source), "%s", c.bind_source);
     snprintf(connect_bind_interface, sizeof(connect_bind_interface), "%s", c.bind_interface);
     /*
@@ -919,6 +976,11 @@ int main(int argc, char **argv) {
             return 3;
         }
         printf("cloudprobe running as uid=%d\n", (int)getuid());
+        fflush(stdout);
+    }
+    if (!spool_dir_writable(c.spool_dir)) {
+        printf("cloudprobe spool_dir=%s not writable as uid, fallback /tmp\n", c.spool_dir);
+        snprintf(c.spool_dir, sizeof(c.spool_dir), "/tmp");
         fflush(stdout);
     }
 
