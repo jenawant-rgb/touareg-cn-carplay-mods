@@ -1014,15 +1014,6 @@ dialog.mapdialog[open] {
 
 .settings-page h3 { gap: 6px; }
 .settings-page h3 > svg { flex: 0 0 auto; }
-.analysis h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.analysis h2 > svg {
-  flex: 0 0 auto;
-  color: var(--green);
-}
 .analysis h3 { gap: 6px; }
 .analysis h3 > svg { flex: 0 0 auto; }
 .trip-switch {

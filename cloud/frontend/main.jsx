@@ -1294,10 +1294,7 @@ function Bars({ items, unit }) {
 function FuelAnalytics({ data, trips, analytics, latest }) {
   if (!data) return (
     <section className="analysis">
-      <h2>
-        <ChartColumn size={22} aria-hidden="true" />
-        用车分析
-      </h2>
+      <h2>用车分析</h2>
       <div className="empty">正在分析…</div>
     </section>
   );
@@ -1326,10 +1323,7 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   const ignition = latest?.ignition;
   return (
     <section className="analysis">
-      <h2>
-        <ChartColumn size={22} aria-hidden="true" />
-        用车分析
-      </h2>
+      <h2>用车分析</h2>
       <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒、停车约 30 秒采样，油量 1% 分辨率，趋势仅供参考。</small>
       <h3>
         <CalendarDays size={18} aria-hidden="true" />
