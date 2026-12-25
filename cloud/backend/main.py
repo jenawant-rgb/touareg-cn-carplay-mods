@@ -238,6 +238,7 @@ class Snapshot(BaseModel):
     tires: dict[str, float | None] = Field(default_factory=dict)
     batteryVoltageV: float | None = None
     ignition: StrictBool | None = None
+    diagnostics: dict | None = None
     position: Position | None = None
 
     def clean(self):
@@ -270,6 +271,8 @@ class Snapshot(BaseModel):
         if data["speedKmh"] is None or (data["parked"] and data["speedKmh"] > 0):
             data["parked"] = None
         data["ignition"] = self.ignition if self.dashValid else None
+        if self.diagnostics is not None:
+            data["diagnostics"] = self.diagnostics
         if self.position is not None:
             data["position"] = self.position.model_dump()
         return data
@@ -1735,6 +1738,10 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         except (TypeError, ValueError):
             alerts_seen = 0
         daily = daily_summary()
+        diagnostics = next(
+            (row["data"].get("diagnostics") for row in rows if row["data"].get("diagnostics")),
+            None,
+        )
         return dict(
             demo=demo,
             controls=controls,
@@ -1757,6 +1764,7 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 week=week_summary(daily, now),
                 tire=tire_summary(daily),
             ),
+            diagnostics=diagnostics,
             maintenance=maintenance_payload(rows),
             parkingHistory=parking_history_payload(rows),
             alerts=alerts[::-1][:50],

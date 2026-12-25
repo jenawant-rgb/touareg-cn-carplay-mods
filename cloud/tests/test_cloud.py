@@ -1101,3 +1101,17 @@ def test_pwa_icons_use_vw_logo():
     html = (public.parent / "index.html").read_text()
     assert 'rel="apple-touch-icon" sizes="180x180" href="/vw-180.png"' in html
     assert 'rel="icon" type="image/svg+xml" href="/vw.svg"' in html
+
+
+def test_dsi_discovery_diagnostics_round_trip(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    p = sample(now)
+    p["snapshot"]["diagnostics"] = {
+        "catalog": {"services": {"DSIPowerManagement": {"attrs": ["ATTR_BEMSTATE"]}}},
+        "callbacks": {"DSIPowerManagement": {"updateClampSignal": {"valid": 1, "value": {"clamp15": True}}}},
+    }
+    assert client.post("/api/snapshots", json=p, headers=AUTH).is_success
+    view = client.get("/api/dashboard").json()
+    assert view["history"][0]["data"]["diagnostics"]["catalog"]["services"]["DSIPowerManagement"]["attrs"] == ["ATTR_BEMSTATE"]
+    assert view["diagnostics"] == view["history"][0]["data"]["diagnostics"]

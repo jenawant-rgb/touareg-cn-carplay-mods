@@ -747,6 +747,67 @@ final class DsiAllVoProbe {
     }
 
     /**
+     * Diagnostic-only snapshot of DSI class metadata (no actual values). Lets
+     * us see whether fields such as battery voltage/charge exist on this HMI
+     * even when they were not part of the historical curated subscription list.
+     */
+    static String discoveryCatalogJson() {
+        StringBuffer out = new StringBuffer(8192);
+        out.append("{\"services\":{");
+        for (int si = 0; si < SERVICE_SPECS.length; si++) {
+            if (si > 0) out.append(",");
+            ServiceSpec spec = SERVICE_SPECS[si];
+            out.append("\"").append(escapeJson(spec.key)).append("\":{");
+            Hashtable seenAttrs = new Hashtable();
+            Hashtable seenMethods = new Hashtable();
+            Vector attrs = new Vector();
+            Vector methods = new Vector();
+            for (int ni = 0; ni < spec.svcNames.length; ni++) {
+                try {
+                    Class sc = Class.forName(spec.svcNames[ni]);
+                    Field[] fs = sc.getFields();
+                    for (int i = 0; i < fs.length; i++) {
+                        if (!Modifier.isStatic(fs[i].getModifiers()) || fs[i].getType() != Integer.TYPE) continue;
+                        String fn = fs[i].getName();
+                        if (!fn.startsWith("ATTR_") || seenAttrs.containsKey(fn)) continue;
+                        seenAttrs.put(fn, Boolean.TRUE);
+                        attrs.addElement(fn);
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    Class lc = Class.forName(spec.lsnNames[ni]);
+                    Method[] ms = lc.getMethods();
+                    for (int i = 0; i < ms.length; i++) {
+                        String mn = ms[i].getName();
+                        if (!mn.startsWith("update") || seenMethods.containsKey(mn)) continue;
+                        seenMethods.put(mn, Boolean.TRUE);
+                        methods.addElement(mn);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            String[] aa = new String[attrs.size()];
+            for (int i = 0; i < aa.length; i++) aa[i] = (String) attrs.elementAt(i);
+            sortStrings(aa);
+            out.append("\"attrs\":[");
+            for (int i = 0; i < aa.length; i++) {
+                if (i > 0) out.append(",");
+                out.append("\"").append(escapeJson(aa[i])).append("\"");
+            }
+            out.append("],\"listenerMethods\":[");
+            String[] mm = new String[methods.size()];
+            for (int i = 0; i < mm.length; i++) mm[i] = (String) methods.elementAt(i);
+            sortStrings(mm);
+            for (int i = 0; i < mm.length; i++) {
+                if (i > 0) out.append(",");
+                out.append("\"").append(escapeJson(mm[i])).append("\"");
+            }
+            out.append("]}");
+        }
+        out.append("}}");
+        return out.toString();
+    }
+
+    /**
      * Low-power CloudSense mode: bind each service once and leave its listener in
      * place. Current values are then read from the callback cache without any
      * polling of the DSI services or repeated setNotification calls.
@@ -1061,6 +1122,31 @@ final class DsiAllVoProbe {
                 }
             } catch (Throwable ignored) {}
         }
+
+        // 3) 一次性电池/电源侦察：PowerManagement 全部属性 + 各服务里名称相关的候选属性。
+        //    仍然只是 setNotification 只读订阅，不改任何车辆设置。
+        try {
+            Field[] dfs = sc.getFields();
+            boolean powerAll = "DSIPowerManagement".equals(spec.key);
+            for (int i = 0; i < dfs.length; i++) {
+                if (!Modifier.isStatic(dfs[i].getModifiers()) || dfs[i].getType() != Integer.TYPE) continue;
+                String fn = dfs[i].getName();
+                if (!fn.startsWith("ATTR_")) continue;
+                String up = fn.toUpperCase();
+                boolean related = up.indexOf("BATTERY") >= 0 || up.indexOf("BATT") >= 0
+                    || up.indexOf("VOLT") >= 0 || up.indexOf("CHARGE") >= 0
+                    || up.indexOf("ENERGY") >= 0 || up.indexOf("POWERMANAGEMENT") >= 0
+                    || up.indexOf("BEMSTATE") >= 0 || up.indexOf("CLAMP") >= 0
+                    || up.indexOf("STARTSTOP") >= 0;
+                if (!powerAll && !related) continue;
+                if (fn.indexOf("LIST") >= 0 || fn.indexOf("UPDATEINFO") >= 0
+                        || fn.indexOf("TOTALNUMBER") >= 0) continue;
+                try {
+                    int id = dfs[i].getInt(null);
+                    if (id > 0) n = addUniqueInt(buf, n, id);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
 
         int[] out = new int[n];
         System.arraycopy(buf, 0, out, 0, n);

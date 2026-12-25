@@ -217,6 +217,92 @@ final class CloudSenseSnapshot {
         return b.toString();
     }
 
+    /**
+     * Diagnostic snapshot for one-off DSI field discovery. Adds the reflected
+     * attribute/method catalog and raw callbacks for PowerManagement, CarEco
+     * and any callback whose name mentions battery/voltage/charge/energy/BEM.
+     */
+    static String buildWithDiagnostics(String probeJson, String catalogJson) {
+        String base = build(probeJson);
+        HashMap root = asMap(JsonLite.parse(probeJson));
+        HashMap services = asMap(root.get("services"));
+        HashMap picked = new HashMap();
+        if (services != null) {
+            java.util.Iterator it = services.keySet().iterator();
+            while (it.hasNext()) {
+                String svc = String.valueOf(it.next());
+                HashMap svcMap = asMap(services.get(svc));
+                HashMap cbs = svcMap == null ? null : asMap(svcMap.get("callbacks"));
+                if (cbs == null) continue;
+                boolean all = "DSIPowerManagement".equals(svc) || "DSICarEco".equals(svc);
+                HashMap keep = new HashMap();
+                java.util.Iterator ci = cbs.keySet().iterator();
+                while (ci.hasNext()) {
+                    String method = String.valueOf(ci.next());
+                    String up = method.toUpperCase();
+                    boolean related = up.indexOf("BATTER") >= 0 || up.indexOf("VOLT") >= 0
+                        || up.indexOf("CHARG") >= 0 || up.indexOf("ENERG") >= 0
+                        || up.indexOf("POWER") >= 0 || up.indexOf("BEM") >= 0
+                        || up.indexOf("CLAMP") >= 0 || up.indexOf("STARTSTOP") >= 0;
+                    if (all || related) keep.put(method, cbs.get(method));
+                }
+                if (!keep.isEmpty()) {
+                    HashMap part = new HashMap();
+                    part.put("callbacks", keep);
+                    picked.put(svc, part);
+                }
+            }
+        }
+        StringBuffer out = new StringBuffer(base.length() + 512);
+        out.append(base.substring(0, base.length() - 1));
+        out.append(",\"diagnostics\":{\"catalog\":").append(catalogJson == null ? "null" : catalogJson);
+        out.append(",\"callbacks\":");
+        appendJson(out, picked);
+        out.append("}}");
+        return out.toString();
+    }
+
+    private static void appendJson(StringBuffer b, Object v) {
+        if (v == null) { b.append("null"); return; }
+        if (v instanceof Boolean) { b.append(((Boolean) v).booleanValue() ? "true" : "false"); return; }
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (Double.isNaN(d) || Double.isInfinite(d)) b.append("null");
+            else b.append(String.valueOf(v));
+            return;
+        }
+        if (v instanceof String) {
+            b.append("\"").append(DsiAllVoProbe.escapeJson((String) v)).append("\"");
+            return;
+        }
+        if (v instanceof HashMap) {
+            b.append("{");
+            HashMap m = (HashMap) v;
+            java.util.Iterator it = m.keySet().iterator();
+            boolean first = true;
+            while (it.hasNext()) {
+                String k = String.valueOf(it.next());
+                if (!first) b.append(",");
+                first = false;
+                b.append("\"").append(DsiAllVoProbe.escapeJson(k)).append("\":");
+                appendJson(b, m.get(k));
+            }
+            b.append("}");
+            return;
+        }
+        if (v instanceof ArrayList) {
+            b.append("[");
+            ArrayList a = (ArrayList) v;
+            for (int i = 0; i < a.size(); i++) {
+                if (i > 0) b.append(",");
+                appendJson(b, a.get(i));
+            }
+            b.append("]");
+            return;
+        }
+        b.append("\"").append(DsiAllVoProbe.escapeJson(String.valueOf(v))).append("\"");
+    }
+
     private static Double unwrapCoordinate(Object v) {
         if (v instanceof Number) return new Double(((Number) v).doubleValue());
         if (v instanceof HashMap) {

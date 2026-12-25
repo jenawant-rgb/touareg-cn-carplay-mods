@@ -20,6 +20,7 @@ public final class Activator implements BundleActivator {
         running = true;
         worker = new Thread(new Runnable() {
             public void run() {
+                int diagnosticUploads = 24;
                 while (running) {
                     try {
                         DsiAllVoProbe.probeOutputPath = "/tmp/cloudsense_probe.json";
@@ -27,11 +28,15 @@ public final class Activator implements BundleActivator {
                             Thread.sleep(5000L);
                             continue;
                         }
+                        String catalog = diagnosticUploads > 0 ? DsiAllVoProbe.discoveryCatalogJson() : null;
                         while (running) {
                             long gearEpoch = DsiAllVoProbe.activeGearEpoch();
                             String raw = DsiAllVoProbe.snapshotPersistentProbe(true);
                             if (raw == null) break;
-                            String snap = CloudSenseSnapshot.build(raw);
+                            String snap = diagnosticUploads > 0 && catalog != null
+                                ? CloudSenseSnapshot.buildWithDiagnostics(raw, catalog)
+                                : CloudSenseSnapshot.build(raw);
+                            if (diagnosticUploads > 0) diagnosticUploads--;
                             writeText("/tmp/cloudsense_snapshot.json", snap);
                             if (snap.indexOf("\"position\"") < 0) {
                                 DsiAllVoProbe.rebindPositionSubscription();

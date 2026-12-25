@@ -39,6 +39,11 @@ public final class CloudSensePositionShapeTest {
         if (!out.contains("\"ignition\":true"))
             throw new AssertionError("missing ignition in " + out);
         if (parsed == null) throw new AssertionError("parse failed");
+        String withDiag = CloudSenseSnapshot.buildWithDiagnostics(
+            json, "{\"services\":{\"DSIPowerManagement\":{\"attrs\":[\"ATTR_BEMSTATE\"]}}}");
+        if (withDiag.indexOf("\"diagnostics\":{\"catalog\":") < 0)
+            throw new AssertionError("missing diagnostics field");
+        if (JsonLite.parse(withDiag) == null) throw new AssertionError("diagnostics JSON invalid");
         System.out.println("CloudSensePositionShapeTest PASS lon=" + lon + " lat=" + lat);
     }
 }
