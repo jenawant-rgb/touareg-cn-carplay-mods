@@ -12,6 +12,14 @@ import {
   Wrench,
   KeyRound,
   Smartphone,
+  CalendarDays,
+  CalendarRange,
+  Activity,
+  BatteryCharging,
+  Gauge,
+  Droplet,
+  ChartLine,
+  ClipboardList,
   ChevronRight,
   History,
   LockKeyhole,
@@ -1285,7 +1293,13 @@ function Bars({ items, unit }) {
 
 function FuelAnalytics({ data, trips, analytics, latest }) {
   if (!data) return (
-    <section><h2>用车分析</h2><div className="empty">正在分析…</div></section>
+    <section className="analysis">
+      <h2>
+        <ChartColumn size={22} aria-hidden="true" />
+        用车分析
+      </h2>
+      <div className="empty">正在分析…</div>
+    </section>
   );
   const events = data.events || [];
   const summary = data.summary || {};
@@ -1312,18 +1326,30 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   const ignition = latest?.ignition;
   return (
     <section className="analysis">
-      <h2>用车分析</h2>
+      <h2>
+        <ChartColumn size={22} aria-hidden="true" />
+        用车分析
+      </h2>
       <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒、停车约 30 秒采样，油量 1% 分辨率，趋势仅供参考。</small>
-      <h3>本周 <small>周一至现在 · 按当前累计数据</small></h3>
+      <h3>
+        <CalendarDays size={18} aria-hidden="true" />
+        本周 <small>周一至现在 · 按当前累计数据</small>
+      </h3>
       <div className="kpi-grid">
         <div><small>本周里程</small><b>{(week?.km ?? 0).toFixed(1)}<em>km</em></b></div>
         <div><small>本周平均油耗</small><b>{week?.avgL100 == null ? "—" : week.avgL100.toFixed(1)}<em>L/100km</em></b></div>
         <div><small>按本周油耗估算续航</small><b>{week?.estimatedRangeKm == null ? "—" : week.estimatedRangeKm}<em>km</em></b></div>
         <div><small>本周行程</small><b>{week?.tripCount ?? 0}<em>次</em></b></div>
       </div>
-      <h3>近 7 个有记录日期的里程 <small>km</small></h3>
+      <h3>
+        <ChartColumn size={18} aria-hidden="true" />
+        近 7 个有记录日期的里程 <small>km</small>
+      </h3>
       <Bars items={recentDays} unit="km" />
-      <h3>胎压趋势 <small>停车时日均值 · bar</small></h3>
+      <h3>
+        <Activity size={18} aria-hidden="true" />
+        胎压趋势 <small>停车时日均值 · bar</small>
+      </h3>
       {tireDays.length === 0 ? (
         <div className="chart-empty">每次停车后会记录四轮胎压；积累多日数据后即可查看趋势和慢漏气提示。</div>
       ) : (
@@ -1363,7 +1389,10 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
           <small>胎压取停车快照的日均值并参考车外温度；当前实车未提供有效轮胎温度，不能单独据此诊断慢漏气。</small>
         </>
       )}
-      <h3>12V 电池 <small>试采字段 · 待实车确认</small></h3>
+      <h3>
+        <BatteryCharging size={18} aria-hidden="true" />
+        12V 电池 <small>试采字段 · 待实车确认</small>
+      </h3>
       {batteryV == null ? (
         <div className="chart-empty">
           当前快照还没有电池电压。安装带电池探针的 CloudSense 后，如果实车支持
@@ -1378,30 +1407,51 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
         </div>
       )}
       <small>电压只作 12V 电池状态趋势参考，不能替代电池健康度/SOH 检测。</small>
-      <h3>加油统计</h3>
+      <h3>
+        <Fuel size={18} aria-hidden="true" />
+        加油统计
+      </h3>
       <div className="kpi-grid">
         <div><small>检测到加油</small><b>{summary.fills ?? 0}<em>次</em></b></div>
         <div><small>累计加油</small><b>{(summary.totalLiters ?? 0).toFixed(1)}<em>L</em></b></div>
         <div><small>平均油耗</small><b>{summary.avgL100 == null ? "—" : summary.avgL100.toFixed(1)}<em>L/100km</em></b></div>
         <div><small>上次加油后</small><b>{summary.sinceFillKm == null ? "—" : summary.sinceFillKm.toFixed(1)}<em>km</em></b></div>
       </div>
-      <h3>剩余油量变化</h3>
+      <h3>
+        <Droplet size={18} aria-hidden="true" />
+        剩余油量变化
+      </h3>
       <TrendChart label="剩余油量变化" values={series.map((x) => x.fuelPct)} unit="%" />
-      <h3>表显续航变化</h3>
+      <h3>
+        <Gauge size={18} aria-hidden="true" />
+        表显续航变化
+      </h3>
       <TrendChart label="表显续航变化" values={series.map((x) => x.rangeKm)} unit="km" color="#4779a8" />
-      <h3>每箱油平均油耗 <small>L/100km · 逐次加油</small></h3>
+      <h3>
+        <ChartLine size={18} aria-hidden="true" />
+        每箱油平均油耗 <small>L/100km · 逐次加油</small>
+      </h3>
       {consumption.filter((v) => v != null).length ? (
         <TrendChart label="每箱油平均油耗" values={consumption} unit="L/100km" color="#b37518" />
       ) : (
         <div className="chart-empty">{events.length ? "需要至少两段加油记录才能算区间油耗" : "还没检测到加油记录。检测到油量与续航同时明显上升后会自动记一笔。"}</div>
       )}
-      <h3>每次加油量 <small>升</small></h3>
+      <h3>
+        <Fuel size={18} aria-hidden="true" />
+        每次加油量 <small>升</small>
+      </h3>
       <Bars items={fills} unit="L" />
-      <h3>各月行驶里程 <small>km</small></h3>
+      <h3>
+        <CalendarRange size={18} aria-hidden="true" />
+        各月行驶里程 <small>km</small>
+      </h3>
       <Bars items={monthly} unit="km" />
       {events.length > 0 && (
         <>
-          <h3>加油记录</h3>
+          <h3>
+            <ClipboardList size={18} aria-hidden="true" />
+            加油记录
+          </h3>
           <div className="fuel-events">
             {events.slice().reverse().map((e) => (
               <p key={e.at}>
@@ -1869,14 +1919,16 @@ function App() {
                   ))}
                 </>
               ) : null}
-              <h3>
-                <Smartphone size={18} aria-hidden="true" />
-                添加到主屏幕
-              </h3>
-              <small>
-                iPhone 请在 Safari
-                分享菜单中选择“添加到主屏幕”。离线不保存私人车况。
-              </small>
+              <div className="password-form home-screen-help">
+                <h3>
+                  <Smartphone size={18} aria-hidden="true" />
+                  添加到主屏幕
+                </h3>
+                <small>
+                  iPhone 请在 Safari
+                  分享菜单中选择“添加到主屏幕”。离线不保存私人车况。
+                </small>
+              </div>
             </section>
           )}
           <nav aria-label="云·途锐导航">
