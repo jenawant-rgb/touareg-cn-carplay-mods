@@ -651,6 +651,11 @@ final class DsiAllVoProbe {
                     int gearMode = gearModeOf(payload);
                     if (gearMode >= 0) noteGearMode(gearMode);
                 }
+                if ("DSIPowerManagement".equals(svcKey)
+                        && ("updateCarLocked".equals(methodName)
+                            || "updateClampSignal".equals(methodName))) {
+                    noteActivityWake();
+                }
             }
         }
     }
@@ -803,12 +808,16 @@ final class DsiAllVoProbe {
         }
     }
 
-    private static void noteGearMode(int mode) {
-        if (mode == 1 || mode == 3) return; // P / N keep the low-power cadence
+    private static void noteActivityWake() {
         synchronized (GEAR_WAKE_LOCK) {
             gearWakeEpoch++;
             GEAR_WAKE_LOCK.notifyAll();
         }
+    }
+
+    private static void noteGearMode(int mode) {
+        if (mode == 1 || mode == 3) return; // P / N keep the low-power cadence
+        noteActivityWake();
     }
 
     private static int gearModeOf(Object payload) {
