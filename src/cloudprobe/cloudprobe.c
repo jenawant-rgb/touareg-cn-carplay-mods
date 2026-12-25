@@ -36,9 +36,9 @@
 #include "psa/crypto.h"
 #endif
 
-#define SNAPSHOT_CAP 49152
-#define REQUEST_CAP 65536
-#define RESPONSE_CAP 65536
+#define SNAPSHOT_CAP 262144
+#define REQUEST_CAP 524288
+#define RESPONSE_CAP 524288
 #define DETAIL_CAP 40
 
 struct config {
