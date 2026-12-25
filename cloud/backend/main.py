@@ -30,8 +30,11 @@ from sqlalchemy import (
     Table,
     create_engine,
     delete,
+    inspect,
     select,
     func,
+    text,
+    update,
 )
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from webauthn import (
@@ -143,6 +146,7 @@ trip_records = Table(
     Column("km", Float, nullable=False),
     Column("payload", JSON, nullable=False),
     Column("recorded", BigInteger, nullable=False),
+    Column("deleted_at", BigInteger, nullable=True),
 )
 
 
@@ -207,6 +211,11 @@ class PasswordChange(BaseModel):
 class TankCapacity(BaseModel):
     model_config = ConfigDict(extra="forbid")
     capacityL: float = Field(ge=30, le=200)
+
+
+class TripRecording(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
 
 
 class Maintenance(BaseModel):
@@ -592,6 +601,20 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             conn.execute(delete(settings).where(settings.c.key == name))
             conn.execute(settings.insert().values(key=name, value=str(value)))
 
+    def trip_recording_enabled():
+        return str(read_setting("trip_recording_enabled", "0")).lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+
+    def trip_recording_since():
+        try:
+            return int(float(read_setting("trip_recording_since", 0) or 0))
+        except (TypeError, ValueError):
+            return 0
+
     def tank_capacity():
         try:
             value = float(read_setting("tank_capacity_l", TANK_CAPACITY_L))
@@ -683,11 +706,22 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         nonlocal live_loop
         live_loop = asyncio.get_running_loop()
         DB.create_all(engine)
+        with engine.begin() as conn:
+            if "deleted_at" not in {
+                column["name"]
+                for column in inspect(conn).get_columns("trip_records")
+            }:
+                conn.execute(
+                    text("ALTER TABLE trip_records ADD COLUMN deleted_at BIGINT")
+                )
         if demo:
             demo_db.create_all(engine)
         with engine.begin() as conn:
             if demo and not conn.scalar(select(snapshots.c.captured).limit(1)):
                 seed(conn, int(time.time()))
+        if demo and read_setting("trip_recording_enabled") is None:
+            write_setting("trip_recording_enabled", "1")
+            write_setting("trip_recording_since", 0)
         yield
         live_clients.clear()
         engine.dispose()
@@ -776,6 +810,18 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         write_setting("tank_capacity_l", payload.capacityL)
         notify_live()
         return {"ok": True, "capacityL": payload.capacityL}
+
+    @app.post("/api/trip-recording", dependencies=[Depends(viewer)])
+    def set_trip_recording(payload: TripRecording):
+        now = int(time.time())
+        if payload.enabled:
+            if not trip_recording_enabled() or not trip_recording_since():
+                write_setting("trip_recording_since", now)
+            write_setting("trip_recording_enabled", "1")
+        else:
+            write_setting("trip_recording_enabled", "0")
+        notify_live()
+        return {"ok": True, "enabled": payload.enabled}
 
     @app.post("/api/maintenance", dependencies=[Depends(viewer)])
     def set_maintenance(payload: Maintenance):
@@ -1290,13 +1336,19 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         try:
             with engine.begin() as conn:
                 existing = {
-                    row[0]: row[1]
+                    row[0]: (row[1], row[2])
                     for row in conn.execute(
-                        select(trip_records.c.start, trip_records.c.payload)
+                        select(
+                            trip_records.c.start,
+                            trip_records.c.payload,
+                            trip_records.c.deleted_at,
+                        )
                     ).all()
                 }
                 for trip in items:
-                    old = existing.get(trip["start"])
+                    old, deleted_at = existing.get(trip["start"], (None, None))
+                    if deleted_at is not None:
+                        continue
                     if old == trip:
                         continue
                     if old is None:
@@ -1323,6 +1375,21 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         except IntegrityError:
             pass
 
+    def save_recordable_trips(items, rows):
+        if not trip_recording_enabled():
+            return
+        since = trip_recording_since()
+        if since:
+            received_by_capture = {
+                row["captured"]: row["received"] for row in rows
+            }
+            items = [
+                trip
+                for trip in items
+                if received_by_capture.get(trip["end"], 0) >= since
+            ]
+        save_trip_records(items)
+
     def daily_summary(days=30):
         now = int(time.time())
         cutoff = local_day(now - (days - 1) * DAY)
@@ -1339,7 +1406,10 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             trip_rows = conn.execute(
                 select(
                     trip_records.c.start, trip_records.c.end, trip_records.c.km
-                ).where(trip_records.c.start >= now - days * DAY)
+                ).where(
+                    trip_records.c.start >= now - days * DAY,
+                    trip_records.c.deleted_at.is_(None),
+                )
             ).all()
             stored_fuel = {
                 row["day"]: row
@@ -1551,7 +1621,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         if rows is None:
             rows = recent_rows()
         save_fuel_events(rows)
-        save_trip_records(trips(rows, tank_capacity(), True))
+        if trip_recording_enabled():
+            save_recordable_trips(trips(rows, tank_capacity(), True), rows)
 
 
     def maintenance_payload(rows):
@@ -1609,6 +1680,7 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             stored_payloads = (
                 conn.execute(
                     select(trip_records.c.payload)
+                    .where(trip_records.c.deleted_at.is_(None))
                     .order_by(trip_records.c.end.desc())
                     .limit(200)
                 )
@@ -1697,7 +1769,23 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 )
                 controls = dict(actions=actions, reason=reason, history=history)
         all_trips = trips(rows, tank_capacity(), True)
-        save_trip_records(all_trips)
+        trip_enabled = trip_recording_enabled()
+        trip_since = trip_recording_since() if trip_enabled else None
+        if trip_enabled:
+            save_recordable_trips(all_trips, rows)
+        with engine.connect() as conn:
+            active_trip_starts = set(
+                conn.execute(
+                    select(trip_records.c.start).where(
+                        trip_records.c.deleted_at.is_(None)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        visible_trips = [
+            trip for trip in all_trips if trip["start"] in active_trip_starts
+        ]
         save_fuel_events(rows)
         alerts = []
         previous = set()
@@ -1757,8 +1845,9 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             history=rows[:60],
             trips=[
                 {k: v for k, v in trip.items() if k != "track"}
-                for trip in all_trips[:50]
+                for trip in visible_trips[:50]
             ],
+            tripRecording=dict(enabled=trip_enabled, since=trip_since),
             analytics=dict(
                 days=daily,
                 week=week_summary(daily, now),
@@ -1793,11 +1882,20 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
     def trip_detail(start: int):
         now = int(time.time())
         with engine.connect() as conn:
-            stored = conn.scalar(
-                select(trip_records.c.payload).where(trip_records.c.start == start)
+            stored = (
+                conn.execute(
+                    select(
+                        trip_records.c.payload,
+                        trip_records.c.deleted_at,
+                    ).where(trip_records.c.start == start)
+                )
+                .mappings()
+                .first()
             )
             if stored is not None:
-                return stored
+                if stored["deleted_at"] is not None:
+                    raise HTTPException(404, "行程不存在或已删除")
+                return stored["payload"]
             rows = (
                 conn.execute(
                     select(snapshots)
@@ -1808,10 +1906,36 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 .mappings()
                 .all()
             )
+        if not trip_recording_enabled():
+            raise HTTPException(404, "行程记录未开启")
+        since = trip_recording_since()
+        received_by_capture = {row["captured"]: row["received"] for row in rows}
         for trip in trips(rows, tank_capacity(), True):
-            if trip["start"] == start:
+            if trip["start"] == start and (
+                not since or received_by_capture.get(trip["end"], 0) >= since
+            ):
                 return trip
         raise HTTPException(404, "行程不存在或已超出保留范围")
+
+    @app.delete("/api/trip/{start}", dependencies=[Depends(viewer)])
+    def delete_trip(start: int):
+        now = int(time.time())
+        with engine.begin() as conn:
+            row = conn.execute(
+                select(trip_records.c.deleted_at).where(
+                    trip_records.c.start == start
+                )
+            ).first()
+            if row is None:
+                raise HTTPException(404, "行程不存在")
+            if row[0] is None:
+                conn.execute(
+                    update(trip_records)
+                    .where(trip_records.c.start == start)
+                    .values(deleted_at=now)
+                )
+        notify_live()
+        return {"ok": True, "start": start}
 
     def live_json(payload):
         return json.dumps(

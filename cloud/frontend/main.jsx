@@ -27,6 +27,7 @@ import {
   CircleAlert,
   LoaderCircle,
   ScanFace,
+  Trash2,
 } from "lucide-react";
 import "./style.css";
 
@@ -665,7 +666,7 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
     </>
   );
 }
-function Records({ items, open, mode }) {
+function Records({ items, open, mode, onDelete }) {
   const title =
     mode === "history"
       ? "历史快照"
@@ -685,25 +686,40 @@ function Records({ items, open, mode }) {
       {!items.length && <div className="empty">暂无记录</div>}
       {items.map((r) =>
         mode === "trips" ? (
-          <button className="record" key={r.start} onClick={() => open({ ...r, kind: "trip" })}>
-            <span className="symbol">
-              <Route />
-            </span>
-            <div>
-              <strong>
-                {date(r.start)} — {date(r.end).slice(-5)}
-              </strong>
-              <small>
-                {Math.ceil((r.end - r.start) / 60)} 分钟
-                {r.avgSpeedKmh != null ? ` · 均速 ${r.avgSpeedKmh} km/h` : ""}
-                {r.avgL100 != null ? ` · 约 ${r.avgL100} L/100km` : ""}
-              </small>
-            </div>
-            <span className="trip-tail">
-              <b>{r.km} km</b>
-              <ChevronRight size={18} aria-hidden="true" />
-            </span>
-          </button>
+          <div className="record trip-record" key={r.start}>
+            <button
+              type="button"
+              className="trip-open"
+              onClick={() => open({ ...r, kind: "trip" })}
+            >
+              <span className="symbol">
+                <Route />
+              </span>
+              <div className="record-copy">
+                <strong>
+                  {date(r.start)} — {date(r.end).slice(-5)}
+                </strong>
+                <small>
+                  {Math.ceil((r.end - r.start) / 60)} 分钟
+                  {r.avgSpeedKmh != null ? ` · 均速 ${r.avgSpeedKmh} km/h` : ""}
+                  {r.avgL100 != null ? ` · 约 ${r.avgL100} L/100km` : ""}
+                </small>
+              </div>
+              <span className="trip-tail">
+                <b>{r.km} km</b>
+                <ChevronRight size={18} aria-hidden="true" />
+              </span>
+            </button>
+            <button
+              type="button"
+              className="trip-delete"
+              aria-label={`删除行程 ${date(r.start)}`}
+              title="删除行程"
+              onClick={() => onDelete(r.start)}
+            >
+              <Trash2 size={18} aria-hidden="true" />
+            </button>
+          </div>
         ) : mode === "alerts" ? (
           <div className="record" key={r.time}>
             <span className="symbol warning">
@@ -737,7 +753,7 @@ function Records({ items, open, mode }) {
     </section>
   );
 }
-function TripDetail({ trip, amap }) {
+function TripDetail({ trip, amap, onDelete }) {
   const [addresses, setAddresses] = useState({ start: "", end: "" });
   const [failed, setFailed] = useState({ start: false, end: false });
   const [track, setTrack] = useState(null);
@@ -880,6 +896,14 @@ function TripDetail({ trip, amap }) {
         <p className="notice">行驶中有 {trip.openWhileMoving} 个采样点检测到门窗/后备箱开启。</p>
       )}
       <small>所有指标来自 5–30 秒的快照采样，是估算值；采样断开时里程、油耗和温度可能漏记。</small>
+      <button
+        type="button"
+        className="trip-delete-link"
+        onClick={() => onDelete(trip.start)}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        删除这条行程
+      </button>
     </section>
   );
 }
@@ -1375,6 +1399,52 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   );
 }
 
+function TripRecordingToggle({ enabled, reload }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function toggle() {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    const next = !enabled;
+    try {
+      await api("trip-recording", "POST", { enabled: next });
+      await reload();
+      setMessage(next ? "行程记录已开启。" : "行程记录已关闭。");
+    } catch {
+      setMessage("保存失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="password-form trip-recording">
+      <h3>
+        <Route size={18} aria-hidden="true" />
+        行程记录
+      </h3>
+      <button
+        type="button"
+        className="trip-switch"
+        role="switch"
+        aria-label="行程记录"
+        aria-checked={enabled}
+        onClick={toggle}
+        disabled={busy}
+      >
+        <span>{enabled ? "已开启" : "已关闭"}</span>
+        <span className="trip-switch-track" aria-hidden="true" />
+      </button>
+      <small>
+        {enabled
+          ? "开启后的新行程会自动记录；关闭后「行程」菜单将不可点击，已有记录会保留。"
+          : "未开启时不会记录新行程，「行程」菜单置灰不可点击；已有记录会保留。"}
+      </small>
+      {message && <small role="status">{message}</small>}
+    </div>
+  );
+}
+
 function TankCapacityForm({ value, reload }) {
   const [capacity, setCapacity] = useState(value ?? 90);
   const [busy, setBusy] = useState(false);
@@ -1527,6 +1597,21 @@ function App() {
       if (id === last.current) spin(false);
     }
   }
+  async function deleteTrip(start) {
+    if (!window.confirm("确认删除这条行程记录？")) return;
+    try {
+      await api("trip/" + start, "DELETE");
+      if (detail?.start === start) show(null);
+      await reload();
+    } catch (e) {
+      if (e.message === "404") {
+        if (detail?.start === start) show(null);
+        await reload();
+      } else {
+        window.alert("删除失败，请稍后重试。");
+      }
+    }
+  }
   const signedIn = state !== null;
   useEffect(() => {
     reload();
@@ -1592,7 +1677,15 @@ function App() {
     if (detail) dialog.current?.showModal();
     else dialog.current?.close();
   }, [detail]);
+  useEffect(() => {
+    if (state && !state.tripRecording?.enabled) {
+      if (tab === 1) go(0);
+      if (detail?.kind === "trip") show(null);
+    }
+  }, [state?.tripRecording?.enabled, tab, detail]);
+  const tripEnabled = Boolean(state?.tripRecording?.enabled);
   const nav = (i) => {
+    if (i === 1 && !tripEnabled) return;
     go(i);
     show(null);
     window.scrollTo(0, 0);
@@ -1693,11 +1786,19 @@ function App() {
                 parkingHistory={state.parkingHistory}
               />
             </div>}
-          {tab === 1 && <Records items={state.trips} mode="trips" open={show} />}
+          {tab === 1 && tripEnabled && (
+            <Records
+              items={state.trips}
+              mode="trips"
+              open={show}
+              onDelete={deleteTrip}
+            />
+          )}
           {tab === 2 && <FuelAnalytics data={state.fuel} trips={state.trips} analytics={state.analytics} latest={row?.data} />}
           {tab === 3 && (
             <section>
               <h2>云·途锐设置</h2>
+              <TripRecordingToggle enabled={tripEnabled} reload={reload} />
               {!state.demo && (
                 <>
                   <TankCapacityForm value={state.fuel?.tankCapacityL} reload={reload} />
@@ -1743,16 +1844,21 @@ function App() {
             </section>
           )}
           <nav aria-label="云·途锐导航">
-            {tabs.map(([Icon, t], i) => (
-              <button
-                aria-current={tab === i ? "page" : undefined}
-                key={t}
-                onClick={() => nav(i)}
-              >
-                <Icon size={22} />
-                {t}
-              </button>
-            ))}
+            {tabs.map(([Icon, t], i) => {
+              const disabled = i === 1 && !tripEnabled;
+              return (
+                <button
+                  aria-current={tab === i ? "page" : undefined}
+                  key={t}
+                  disabled={disabled}
+                  title={disabled ? "请先在设置中开启行程记录" : undefined}
+                  onClick={() => nav(i)}
+                >
+                  <Icon size={22} />
+                  {t}
+                </button>
+              );
+            })}
           </nav>
           <dialog ref={dialog} onCancel={() => show(null)}>
             <button
@@ -1767,7 +1873,7 @@ function App() {
             ) : detail === "alerts" ? (
               <Records mode="alerts" items={state.alerts} />
             ) : detail?.kind === "trip" ? (
-              <TripDetail trip={detail} amap={state.amap} />
+              <TripDetail trip={detail} amap={state.amap} onDelete={deleteTrip} />
             ) : (
               detail && (
                 <>

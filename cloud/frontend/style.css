@@ -414,6 +414,14 @@ nav [aria-current] {
   color: #075d55;
   font-weight: 700;
 }
+nav button:disabled {
+  color: #96a8aa;
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+nav button:disabled:hover {
+  color: #96a8aa;
+}
 .record {
   width: 100%;
   text-align: left;
@@ -968,6 +976,82 @@ dialog.mapdialog[open] {
 }
 .trip-tail b { font-weight: 600; }
 .tank-form input { max-width: 180px; }
+
+.trip-record { gap: 4px; }
+.trip-open {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+}
+.record-copy { flex: 1; min-width: 0; }
+.trip-delete {
+  flex: 0 0 auto;
+  width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  background: #fff3ea;
+  color: #9c4510;
+}
+.trip-delete:hover:not(:disabled) {
+  background: #fbe4d7;
+  color: #7b2e10;
+}
+.trip-delete-link {
+  display: flex;
+  width: 100%;
+  margin-top: 20px;
+  border-radius: 12px;
+  background: #fdf2ee;
+  color: #9c2d23;
+  font-weight: 600;
+}
+.trip-delete-link:hover {
+  background: #fbe4d7;
+  color: #7b2e10;
+}
+
+.trip-recording h3 { gap: 6px; }
+.trip-switch {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8fbfb;
+  font-weight: 600;
+}
+.trip-switch:hover:not(:disabled) { border-color: #aacbc5; }
+.trip-switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #aebfbf;
+  transition: background 0.18s ease;
+}
+.trip-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #173f3d33;
+  transition: transform 0.18s ease;
+}
+.trip-switch[aria-checked="true"] .trip-switch-track {
+  background: var(--green);
+}
+.trip-switch[aria-checked="true"] .trip-switch-track::after {
+  transform: translateX(20px);
+}
 
 .trip-map {
   width: 100%;

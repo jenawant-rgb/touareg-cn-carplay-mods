@@ -31,6 +31,10 @@ def sample(t, **changes):
     return dict(captured=t, snapshot={**data, **changes})
 
 
+def enable_trip_recording(c):
+    assert c.post("/api/trip-recording", json={"enabled": True}).is_success
+
+
 @pytest.fixture
 def client(tmp_path):
     app = create_app(False, f"sqlite:///{tmp_path}/test.db", OWNER, DEVICE)
@@ -64,6 +68,7 @@ def test_short_owner_key(tmp_path):
 def test_snapshot(client):
     t = int(time.time())
     client.post("/api/session", json={"key": OWNER})
+    enable_trip_recording(client)
 
     def send(payload):
         return client.post("/api/snapshots", json=payload, headers=AUTH).status_code
@@ -741,6 +746,7 @@ def test_trip_details_include_speed_fuel_and_samples(client):
     now = int(time.time())
     c = client
     c.post("/api/session", json={"key": OWNER})
+    enable_trip_recording(c)
     posts = [
         sample(now - 600, parked=True, speedKmh=0, odoKm=1000, fuelPct=30, rangeKm=300, outsideTempC=10),
         sample(now - 570, parked=False, speedKmh=30, odoKm=1001, fuelPct=30, rangeKm=298, outsideTempC=11),
@@ -877,6 +883,7 @@ def test_trip_records_and_daily_rollup_survive_snapshot_cleanup(tmp_path):
     now = int(time.time())
     with TestClient(app, base_url="https://testserver") as c:
         assert c.post("/api/session", json={"key": OWNER}).is_success
+        enable_trip_recording(c)
         posts = [
             sample(now - 600, parked=True, speedKmh=0, odoKm=1000),
             sample(now - 570, parked=False, speedKmh=30, odoKm=1001),
@@ -924,6 +931,7 @@ def test_maintenance_reminder_defaults_and_due_state(client):
 def test_parking_history_uses_persisted_trip_endpoints(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success
+    enable_trip_recording(client)
     posts = [
         sample(now - 100, parked=True, odoKm=100, position={"lat": 37.0, "lon": 121.0}),
         sample(now - 70, parked=False, speedKmh=20, odoKm=101, position={"lat": 37.01, "lon": 121.01}),
@@ -955,6 +963,7 @@ def test_parking_history_uses_persisted_trip_endpoints(client):
 def test_week_summary_mileage_fuel_and_estimated_range(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success
+    enable_trip_recording(client)
     posts = [
         sample(now - 180, parked=True, speedKmh=0, odoKm=1000, fuelPct=60, rangeKm=500),
         sample(now - 150, parked=False, speedKmh=50, odoKm=1050, fuelPct=55, rangeKm=450),
@@ -1029,6 +1038,7 @@ def test_tire_trend_and_slow_leak_hint_from_daily_aggregates(tmp_path):
 def test_trip_oil_warmup_measurement(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success
+    enable_trip_recording(client)
     posts = [
         sample(now - 180, parked=True, speedKmh=0, odoKm=1000, oilTempC=33),
         sample(now - 150, parked=False, speedKmh=20, odoKm=1010, oilTempC=45),
@@ -1054,6 +1064,7 @@ def test_week_fuel_average_excludes_mileage_before_fuel_tracking(tmp_path):
     now = int(time.time())
     with TestClient(app, base_url="https://testserver") as c:
         assert c.post("/api/session", json={"key": OWNER}).is_success
+        enable_trip_recording(c)
         # A new-day trip is the first day with a fuel reading: 0.9 L over 4 km.
         posts = [
             sample(now - 150, parked=True, speedKmh=0, odoKm=1000, fuelPct=57, rangeKm=400),
@@ -1075,6 +1086,118 @@ def test_week_fuel_average_excludes_mileage_before_fuel_tracking(tmp_path):
         assert week["fuelKm"] == 4.0
         assert week["avgL100"] == 22.5
         assert week["estimatedRangeKm"] == 224
+
+
+def test_trip_recording_is_opt_in_and_pausable(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+
+    def trip(end, odo):
+        posts = [
+            sample(end - 60, parked=True, speedKmh=0, odoKm=odo),
+            sample(end - 40, parked=False, speedKmh=30, odoKm=odo + 1),
+            sample(end - 20, parked=False, speedKmh=30, odoKm=odo + 2),
+            sample(end, parked=True, speedKmh=0, odoKm=odo + 3),
+        ]
+        for payload in posts:
+            assert client.post("/api/snapshots", json=payload, headers=AUTH).is_success
+        return end - 40
+
+    initial = client.get("/api/dashboard").json()
+    assert initial["tripRecording"] == {"enabled": False, "since": None}
+    assert initial["trips"] == []
+
+    old_start = trip(now - 3600, 1000)
+    assert client.get("/api/dashboard").json()["trips"] == []
+    assert client.get(f"/api/trip/{old_start}").status_code == 404
+
+    time.sleep(1.05)
+    enable_trip_recording(client)
+    enabled = client.get("/api/dashboard").json()
+    assert enabled["tripRecording"]["enabled"] is True
+    assert enabled["tripRecording"]["since"] is not None
+    assert enabled["trips"] == []  # explicitly enabling does not backfill old trips
+    assert client.get(f"/api/trip/{old_start}").status_code == 404
+
+    new_start = trip(now - 300, 2000)
+    recorded = client.get("/api/dashboard").json()
+    assert [item["start"] for item in recorded["trips"]] == [new_start]
+    assert client.get(f"/api/trip/{new_start}").is_success
+
+    assert client.post("/api/trip-recording", json={"enabled": False}).is_success
+    paused = client.get("/api/dashboard").json()
+    assert paused["tripRecording"]["enabled"] is False
+    assert [item["start"] for item in paused["trips"]] == [new_start]
+    paused_start = trip(now - 60, 3000)
+    assert [
+        item["start"] for item in client.get("/api/dashboard").json()["trips"]
+    ] == [new_start]
+
+    time.sleep(1.05)
+    enable_trip_recording(client)
+    after = client.get("/api/dashboard").json()
+    assert [item["start"] for item in after["trips"]] == [new_start]
+    assert client.get(f"/api/trip/{paused_start}").status_code == 404
+
+
+def test_trip_soft_delete_keeps_row_and_hides_it(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "deleted-trip.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        enable_trip_recording(c)
+        posts = [
+            sample(now - 180, parked=True, speedKmh=0, odoKm=1000),
+            sample(now - 150, parked=False, speedKmh=30, odoKm=1001),
+            sample(now - 120, parked=False, speedKmh=30, odoKm=1002),
+            sample(now - 90, parked=True, speedKmh=0, odoKm=1004),
+        ]
+        for payload in posts:
+            assert c.post("/api/snapshots", json=payload, headers=AUTH).is_success
+
+        before = c.get("/api/dashboard").json()
+        trip = before["trips"][0]
+        day = time.strftime("%Y-%m-%d", time.gmtime((now - 90) + 8 * 3600))
+        before_day = next(row for row in before["analytics"]["days"] if row["day"] == day)
+        assert before_day["tripCount"] == 1 and before_day["km"] == 3.0
+
+        deleted = c.delete(f"/api/trip/{trip['start']}")
+        assert deleted.is_success and deleted.json()["ok"] is True
+        after = c.get("/api/dashboard").json()
+        assert after["trips"] == []
+        after_day = next(row for row in after["analytics"]["days"] if row["day"] == day)
+        assert after_day["tripCount"] == 0 and after_day["km"] == 0.0
+        assert c.get(f"/api/trip/{trip['start']}").status_code == 404
+        assert c.delete(f"/api/trip/{trip['start']}").is_success
+        assert c.delete("/api/trip/123").status_code == 404
+        assert c.get("/api/dashboard").json()["trips"] == []
+
+    with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            "SELECT deleted_at FROM trip_records WHERE start = ?", (trip["start"],)
+        ).fetchone()
+    assert row is not None and row[0] is not None
+
+
+def test_trip_soft_delete_migrates_existing_database(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "legacy.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE trip_records ("
+            "start BIGINT PRIMARY KEY, end BIGINT NOT NULL, km FLOAT NOT NULL, "
+            "payload JSON NOT NULL, recorded BIGINT NOT NULL)"
+        )
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    with TestClient(app, base_url="https://testserver"):
+        pass
+    with sqlite3.connect(db) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(trip_records)")}
+    assert "deleted_at" in columns
 
 
 def test_pwa_icons_use_vw_logo():
