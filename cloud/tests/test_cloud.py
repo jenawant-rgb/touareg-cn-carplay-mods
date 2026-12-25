@@ -1238,3 +1238,40 @@ def test_dsi_discovery_diagnostics_round_trip(client):
     view = client.get("/api/dashboard").json()
     assert view["history"][0]["data"]["diagnostics"]["catalog"]["services"]["DSIPowerManagement"]["attrs"] == ["ATTR_BEMSTATE"]
     assert view["diagnostics"] == view["history"][0]["data"]["diagnostics"]
+
+
+def test_probe_snapshot_batch_uses_original_times_and_dedupes(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    enable_trip_recording(client)
+    t0 = now - 600
+    items = [
+        {"captured": t0, "snapshot": sample(t0, parked=False, speedKmh=20, odoKm=100, fuelPct=50)["snapshot"]},
+        {"captured": t0 + 60, "snapshot": sample(t0 + 60, parked=False, speedKmh=30, odoKm=102, fuelPct=50)["snapshot"]},
+        {"captured": t0 + 120, "snapshot": sample(t0 + 120, parked=True, speedKmh=0, odoKm=104, fuelPct=50)["snapshot"]},
+    ]
+    r = client.post("/api/probe/snapshots", json={"items": items}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["accepted"] == 3
+    view = client.get("/api/dashboard").json()
+    assert view["history"][0]["captured"] == t0 + 120
+    trip = view["trips"][0]
+    assert trip["start"] == t0 and trip["end"] == t0 + 120 and trip["km"] == 4.0
+    again = client.post("/api/probe/snapshots", json={"items": items[:1]}, headers=AUTH).json()
+    assert again["accepted"] == 0 and again["duplicates"] == 1
+    old = {"captured": now - 4 * 86400, "snapshot": sample(now - 4 * 86400)["snapshot"]}
+    rejected = client.post("/api/probe/snapshots", json={"items": [old]}, headers=AUTH).json()
+    assert rejected["accepted"] == 0 and rejected["rejected"] == 1
+
+
+def test_parking_missing_flags_latest_parked_without_position(client):
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    assert client.post("/api/snapshots", json=sample(now - 90, position={"lat": 37.0, "lon": 121.0}), headers=AUTH).is_success
+    first = client.get("/api/dashboard").json()
+    assert first["parkingMissing"] is None
+    # Arrive underground: status says parked but GNSS position is missing.
+    assert client.post("/api/snapshots", json=sample(now - 30, parked=True, position=None), headers=AUTH).is_success
+    view = client.get("/api/dashboard").json()
+    assert view["parking"]["captured"] == now - 90
+    assert view["parkingMissing"]["captured"] == now - 30
+    assert view["parkingMissing"]["lastLocated"] == now - 90

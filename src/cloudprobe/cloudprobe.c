@@ -12,6 +12,7 @@
 #endif
 #include <arpa/inet.h>
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -54,6 +55,7 @@ struct config {
     char bind_source[64];
     char bind_interface[32];
     char local_snapshot_file[128];
+    char spool_dir[160];
 };
 
 static char request_buf[REQUEST_CAP];
@@ -66,6 +68,11 @@ static char connect_bind_source[64];
 static char connect_bind_interface[32];
 static long long last_snapshot_mtime = -1;
 static long long last_snapshot_size = -1;
+#define SPOOL_MAX 5000
+#define SPOOL_BATCH 80
+#define SPOOL_AGE_MS (72LL * 3600LL * 1000LL)
+#define PROBE_SNAPSHOT_BODY_CAP 524288
+static char queued_buf[SNAPSHOT_CAP];
 
 static long long epoch_seconds(void) {
     time_t now = time(NULL);
@@ -111,6 +118,8 @@ static int load_config(const char *path, struct config *c) {
     c->local_port = 6001;
     c->use_tls = 0;
     c->run_uid = 65534;
+    snprintf(c->spool_dir, sizeof(c->spool_dir),
+             "/mnt/app/eso/bin/apps/cloudprobe/spool");
 
     f = fopen(path, "r");
     if (!f) return 0;
@@ -162,6 +171,8 @@ static int load_config(const char *path, struct config *c) {
             snprintf(c->bind_interface, sizeof(c->bind_interface), "%s", value);
         } else if (!strcmp(key, "local_snapshot_file")) {
             snprintf(c->local_snapshot_file, sizeof(c->local_snapshot_file), "%s", value);
+        } else if (!strcmp(key, "spool_dir")) {
+            snprintf(c->spool_dir, sizeof(c->spool_dir), "%s", value);
         }
     }
     fclose(f);
@@ -673,6 +684,202 @@ static void log_line(const char *what, long long seq, long long uptime, int stat
     fflush(stdout);
 }
 
+static int spool_name_ms(const char *name, long long *ms) {
+    size_t n = strlen(name);
+    size_t i;
+    long long v = 0;
+    if (n < 7 || strcmp(name + n - 5, ".json") != 0) return 0;
+    for (i = 0; i < n - 5; i++) {
+        if (name[i] < '0' || name[i] > '9' || v > 99999999999999LL) return 0;
+        v = v * 10 + (name[i] - '0');
+    }
+    if (ms) *ms = v;
+    return 1;
+}
+
+static int spool_oldest(const struct config *c, char *out, size_t cap, long long *ms_out) {
+    DIR *dir;
+    struct dirent *ent;
+    char best[64];
+    int found = 0;
+    if (!c->spool_dir[0]) return 0;
+    dir = opendir(c->spool_dir);
+    if (!dir) return 0;
+    while ((ent = readdir(dir)) != NULL) {
+        if (!spool_name_ms(ent->d_name, NULL)) continue;
+        if (!found || strcmp(ent->d_name, best) < 0) {
+            snprintf(best, sizeof(best), "%s", ent->d_name);
+            found = 1;
+        }
+    }
+    closedir(dir);
+    if (!found) return 0;
+    snprintf(out, cap, "%s", best);
+    if (ms_out) spool_name_ms(best, ms_out);
+    return 1;
+}
+
+static int spool_count(const struct config *c) {
+    DIR *dir;
+    struct dirent *ent;
+    int n = 0;
+    if (!c->spool_dir[0]) return 0;
+    dir = opendir(c->spool_dir);
+    if (!dir) return 0;
+    while ((ent = readdir(dir)) != NULL)
+        if (spool_name_ms(ent->d_name, NULL)) n++;
+    closedir(dir);
+    return n;
+}
+
+static int spool_has_pending(const struct config *c) {
+    char name[64];
+    return spool_oldest(c, name, sizeof(name), NULL);
+}
+
+static void spool_prune(const struct config *c, long long now_ms) {
+    char name[64];
+    long long ms = 0;
+    int count = spool_count(c);
+    while (spool_oldest(c, name, sizeof(name), &ms)) {
+        int too_many = count > SPOOL_MAX;
+        int too_old = now_ms > ms && now_ms - ms > SPOOL_AGE_MS;
+        if (!too_many && !too_old) break;
+        {
+            char path[512];
+            snprintf(path, sizeof(path), "%s/%s", c->spool_dir, name);
+            unlink(path);
+            count--;
+        }
+    }
+}
+
+static long long snapshot_ts_ms(const char *snapshot) {
+    const char *p = strstr(snapshot, "\"ts\":");
+    long long v = 0;
+    if (!p) return 0;
+    p += 5;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p < '0' || *p > '9') return 0;
+    while (*p >= '0' && *p <= '9') {
+        if (v > 99999999999999LL) return 0;
+        v = v * 10 + (*p - '0');
+        p++;
+    }
+    if (v < 100000000000LL) v *= 1000LL;  /* seconds -> milliseconds */
+    if (v <= 0) return 0;
+    return v;
+}
+
+static int spool_enqueue(const struct config *c, long long ts_ms, const char *snapshot) {
+    char name[64];
+    char path[512];
+    char tmp[520];
+    FILE *f;
+    size_t len;
+    if (!c->spool_dir[0] || !snapshot) return 0;
+    if (ts_ms <= 0) ts_ms = epoch_seconds() * 1000LL;
+    snprintf(name, sizeof(name), "%016lld.json", ts_ms);
+    snprintf(path, sizeof(path), "%s/%s", c->spool_dir, name);
+    if (access(path, F_OK) == 0) return 1;
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    len = strlen(snapshot);
+    f = fopen(tmp, "w");
+    if (!f) return 0;
+    if (fwrite(snapshot, 1, len, f) != len) { fclose(f); unlink(tmp); return 0; }
+    if (fclose(f) != 0) { unlink(tmp); return 0; }
+    if (rename(tmp, path) != 0) { unlink(tmp); return 0; }
+    spool_prune(c, epoch_seconds() * 1000LL);
+    return 1;
+}
+
+static int spool_read_snapshot(const char *path, char *buf, size_t cap) {
+    FILE *f = fopen(path, "r");
+    size_t n;
+    char *b, *e;
+    if (!f) return 0;
+    n = fread(buf, 1, cap - 1, f);
+    if (ferror(f) || !feof(f) || n == 0) { fclose(f); return 0; }
+    fclose(f);
+    buf[n] = '\0';
+    b = buf;
+    while (*b && isspace((unsigned char)*b)) b++;
+    e = b + strlen(b);
+    while (e > b && isspace((unsigned char)e[-1])) *--e = '\0';
+    if (b != buf) memmove(buf, b, (size_t)(e - b + 1));
+    return snapshot_usable(buf);
+}
+
+static int spool_cmp_name(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+/* POST up to SPOOL_BATCH oldest queued snapshots as {"items":[...]}. */
+static int spool_flush(const struct config *c, char *response, size_t response_cap,
+                       int *status_out) {
+    char names[SPOOL_BATCH][32];
+    int included[SPOOL_BATCH];
+    DIR *dir;
+    struct dirent *ent;
+    int n = 0, i, used = 0, count = 0, add;
+    *status_out = 0;
+    if (!c->spool_dir[0]) return 0;
+    dir = opendir(c->spool_dir);
+    if (!dir) return 0;
+    while ((ent = readdir(dir)) != NULL) {
+        if (!spool_name_ms(ent->d_name, NULL)) continue;
+        if (n < SPOOL_BATCH) {
+            snprintf(names[n], sizeof(names[n]), "%s", ent->d_name);
+            n++;
+        } else {
+            int max = 0, k;
+            for (k = 1; k < n; k++)
+                if (strcmp(names[k], names[max]) > 0) max = k;
+            if (strcmp(ent->d_name, names[max]) < 0)
+                snprintf(names[max], sizeof(names[max]), "%s", ent->d_name);
+        }
+    }
+    closedir(dir);
+    if (n == 0) return 0;
+    qsort(names, (size_t)n, sizeof(names[0]), spool_cmp_name);
+    used = snprintf(wrapped_buf, sizeof(wrapped_buf), "{\"items\":[");
+    if (used <= 0) return 0;
+    for (i = 0; i < n; i++) {
+        char path[512];
+        long long ms = 0;
+        size_t qlen;
+        snprintf(path, sizeof(path), "%s/%s", c->spool_dir, names[i]);
+        if (!spool_name_ms(names[i], &ms) ||
+            !spool_read_snapshot(path, queued_buf, sizeof(queued_buf))) {
+            unlink(path);
+            continue;
+        }
+        qlen = strlen(queued_buf);
+        add = snprintf(wrapped_buf + used, sizeof(wrapped_buf) - (size_t)used,
+                       "%s{\"captured\":%lld,\"snapshot\":",
+                       count ? "," : "", ms / 1000LL);
+        if (add <= 0 || (size_t)add + qlen + 4 >= sizeof(wrapped_buf) - (size_t)used) break;
+        used += add;
+        memcpy(wrapped_buf + used, queued_buf, qlen);
+        used += (int)qlen;
+        wrapped_buf[used++] = '}';
+        included[count++] = i;
+    }
+    if (count == 0) return 0;
+    add = snprintf(wrapped_buf + used, sizeof(wrapped_buf) - (size_t)used, "]}");
+    if (add <= 0 || (size_t)add >= sizeof(wrapped_buf) - (size_t)used) return 0;
+    used += add;
+    if (post_probe(c, "/api/probe/snapshots", wrapped_buf, response, response_cap,
+                   status_out) != 0 || *status_out / 100 != 2)
+        return -1;
+    for (i = 0; i < count; i++) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", c->spool_dir, names[included[i]]);
+        unlink(path);
+    }
+    return count;
+}
+
 int main(int argc, char **argv) {
     struct config c;
     const char *path = "/mnt/app/eso/bin/apps/cloudprobe/probe.conf";
@@ -716,11 +923,14 @@ int main(int argc, char **argv) {
         char *snap = NULL;
         struct stat snapshot_stat;
         int snapshot_stat_ok = 0;
+        int changed = 1;
+        int pending = spool_has_pending(&c);
         if (c.local_snapshot_file[0]) {
             if (stat(c.local_snapshot_file, &snapshot_stat) == 0) {
                 snapshot_stat_ok = 1;
-                if (last_snapshot_mtime == (long long)snapshot_stat.st_mtime &&
-                    last_snapshot_size == (long long)snapshot_stat.st_size) {
+                changed = !(last_snapshot_mtime == (long long)snapshot_stat.st_mtime &&
+                            last_snapshot_size == (long long)snapshot_stat.st_size);
+                if (!changed && !pending) {
                     if (once) break;
                     sleep((unsigned int)c.interval);
                     continue;
@@ -732,7 +942,21 @@ int main(int argc, char **argv) {
         long long now = epoch_seconds();
         int local_ok = fetch_local_snapshot(&c, &snap, &local_code);
         char detail_next[DETAIL_CAP] = "pending";
+        int queued_here = 0;
 
+        if (local_ok && c.spool_dir[0]) {
+            long long ts_ms = snapshot_ts_ms(snap);
+            if (ts_ms <= 0) ts_ms = now * 1000LL;
+            if (spool_enqueue(&c, ts_ms, snap)) {
+                queued_here = 1;
+                if (snapshot_stat_ok) {
+                    /* Once saved locally it must not be re-fetched just
+                       because the network is still down. */
+                    last_snapshot_mtime = (long long)snapshot_stat.st_mtime;
+                    last_snapshot_size = (long long)snapshot_stat.st_size;
+                }
+            }
+        }
         if (!local_ok) {
             snprintf(detail, sizeof(detail), "local_%d", local_code);
             snprintf(detail_next, sizeof(detail_next), "%s", detail);
@@ -743,7 +967,32 @@ int main(int argc, char **argv) {
                  seq, uptime, now, local_ok ? "true" : "false", detail);
         if (post_probe(&c, "/api/probe/heartbeat", hb, response_buf,
                        sizeof(response_buf), &hb_status) == 0 && hb_status / 100 == 2) {
-            if (local_ok) {
+            if (c.spool_dir[0]) {
+                int flushed = spool_flush(&c, response_buf, sizeof(response_buf), &snap_status);
+                if (flushed > 0) {
+                    snprintf(detail_next, sizeof(detail_next), "ok");
+                } else if (flushed < 0) {
+                    snprintf(detail_next, sizeof(detail_next), "snapshot_%d", snap_status);
+                } else if (local_ok && !queued_here) {
+                    /* spool unavailable: retain the old single-upload fallback. */
+                    int n = snprintf(wrapped_buf, sizeof(wrapped_buf),
+                                     "{\"snapshot\":%s}", snap);
+                    if (n > 0 && (size_t)n < sizeof(wrapped_buf) &&
+                        post_probe(&c, "/api/probe/snapshot", wrapped_buf, response_buf,
+                                   sizeof(response_buf), &snap_status) == 0 &&
+                        snap_status / 100 == 2) {
+                        snprintf(detail_next, sizeof(detail_next), "ok");
+                        if (snapshot_stat_ok) {
+                            last_snapshot_mtime = (long long)snapshot_stat.st_mtime;
+                            last_snapshot_size = (long long)snapshot_stat.st_size;
+                        }
+                    } else {
+                        snprintf(detail_next, sizeof(detail_next), "snapshot_%d", snap_status);
+                    }
+                } else if (local_ok) {
+                    snprintf(detail_next, sizeof(detail_next), "spool");
+                }
+            } else if (local_ok) {
                 int n = snprintf(wrapped_buf, sizeof(wrapped_buf),
                                  "{\"snapshot\":%s}", snap);
                 if (n > 0 && (size_t)n < sizeof(wrapped_buf) &&

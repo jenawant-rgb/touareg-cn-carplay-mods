@@ -198,7 +198,7 @@ function loadAmap(amap) {
   }
   return amapLoaderPromise;
 }
-function Parking({ row, amap, history = [] }) {
+function Parking({ row, amap, history = [], missing = null }) {
   const [open, setOpen] = useState(false);
   const [mapError, setMapError] = useState("");
   const mapDialog = useRef(null);
@@ -310,7 +310,7 @@ function Parking({ row, amap, history = [] }) {
             <MapPin />
           </span>
           <div>
-            <small>{row ? "最后停车 · " + date(row.captured) : "停车位置"}</small>
+            <small>{row ? (missing ? "最后有效定位 · " : "最后停车 · ") + date(row.captured) : "停车位置"}</small>
             <strong>
               {p
                 ? p.label || address || (addressFailed ? "地址暂不可用" : "正在获取地址…")
@@ -319,6 +319,13 @@ function Parking({ row, amap, history = [] }) {
           </div>
           <ArrowUpRight />
         </button>
+        {missing && (
+          <p className="parking-missing">
+            <TriangleAlert size={15} />
+            最近一次停车（{date(missing.captured)}）未取得定位
+            {missing.lastLocated ? "，上方显示的是最后一次有效位置" : "，且没有历史有效位置"}。
+          </p>
+        )}
         <ParkingHistory items={history} amap={amap} />
       </div>
       <dialog
@@ -578,7 +585,7 @@ function Sources({ row }) {
   );
 }
 
-function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory, tripEnabled }) {
+function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory, tripEnabled, parkingMissing }) {
   const d = row?.data ?? EMPTY,
     captured = row?.captured ?? null,
     delta = captured == null ? null : now - captured,
@@ -661,7 +668,7 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
         {tripEnabled && (
-          <Parking row={parking} amap={amap} history={parkingHistory} />
+          <Parking row={parking} amap={amap} history={parkingHistory} missing={parkingMissing} />
         )}
         <Telemetry d={d} />
       </div>
@@ -1786,9 +1793,16 @@ function App() {
                 amap={state.amap}
                 maintenance={state.maintenance}
                 parkingHistory={state.parkingHistory}
+                parkingMissing={state.parkingMissing}
                 tripEnabled={tripEnabled}
               />
             </div>}
+          {tab === 1 && tripEnabled && state.freshness === "stale" && row?.data?.parked !== true && (
+            <div className="notice" role="status">
+              <CloudOff size={20} />
+              <span>最近一条快照是行驶中，之后没有新数据，可能离线；补传成功后会重新拼出完整行程。</span>
+            </div>
+          )}
           {tab === 1 && tripEnabled && (
             <Records
               items={state.trips}

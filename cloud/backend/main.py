@@ -312,6 +312,17 @@ class ProbeSnapshot(BaseModel):
     snapshot: Snapshot
 
 
+class BackfillSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    captured: int = Field(strict=True, ge=0, le=4_000_000_000)
+    snapshot: Snapshot
+
+
+class ProbeSnapshotBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[BackfillSnapshot] = Field(min_length=1, max_length=200)
+
+
 def sample(scenario, captured, odo=58632.4):
     parked = scenario != "drive"
     return dict(
@@ -1035,6 +1046,41 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         refresh_analytics()
         notify_live()
         return {"ok": True, "now": now}
+
+    @app.post("/api/probe/snapshots", dependencies=[Depends(writer)])
+    def probe_snapshots(batch: ProbeSnapshotBatch):
+        """Upload queued snapshots with their original capture time (offline backfill)."""
+        now = int(time.time())
+        accepted = duplicates = rejected = 0
+        with engine.begin() as conn:
+            wanted = [item.captured for item in batch.items]
+            existing = set(
+                conn.execute(
+                    select(snapshots.c.captured).where(snapshots.c.captured.in_(wanted))
+                )
+                .scalars()
+                .all()
+            )
+            for item in batch.items:
+                captured = item.captured
+                if captured < now - 3 * DAY or captured > now + 5:
+                    rejected += 1
+                    continue
+                if captured in existing:
+                    duplicates += 1
+                    continue
+                data = item.snapshot.clean()
+                conn.execute(
+                    snapshots.insert().values(captured=captured, received=now, data=data)
+                )
+                record_daily_stats(conn, captured, data)
+                existing.add(captured)
+                accepted += 1
+            conn.execute(delete(snapshots).where(snapshots.c.captured < now - 30 * DAY))
+        if accepted:
+            refresh_analytics()
+            notify_live()
+        return dict(ok=True, accepted=accepted, duplicates=duplicates, rejected=rejected)
 
     @app.get("/api/probe/heartbeats", dependencies=[Depends(viewer)])
     def probe_heartbeats():
@@ -1830,6 +1876,27 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             (row["data"].get("diagnostics") for row in rows if row["data"].get("diagnostics")),
             None,
         )
+        latest_parked = next(
+            (row for row in rows if row["data"].get("parked") is True), None
+        )
+        parking_located = next(
+            (
+                row
+                for row in rows
+                if row["data"].get("parked") is True and row["data"].get("position")
+            ),
+            None,
+        )
+        parking_missing = None
+        if (
+            latest_parked is not None
+            and latest_parked is not parking_located
+            and latest_parked["data"].get("position") is None
+        ):
+            parking_missing = dict(
+                captured=latest_parked["captured"],
+                lastLocated=parking_located["captured"] if parking_located else None,
+            )
         return dict(
             demo=demo,
             controls=controls,
@@ -1858,14 +1925,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
             parkingHistory=parking_history_payload(rows),
             alerts=alerts[::-1][:50],
             alertsSeenAt=alerts_seen,
-            parking=next(
-                (
-                    r
-                    for r in rows
-                    if r["data"].get("parked") is True and r["data"].get("position")
-                ),
-                None,
-            ),
+            parking=parking_located,
+            parkingMissing=parking_missing,
             fuel=fuel_payload(rows),
             amap=(
                 {"key": amap_key, "securityCode": amap_security_code}

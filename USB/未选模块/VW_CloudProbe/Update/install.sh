@@ -46,7 +46,11 @@ fi
 
 mount -uw /mnt/app || { echo "ERROR: cloudprobe app write failed"; exit 1; }
 mkdir -p "$D" || { echo "ERROR: cloudprobe app dir failed"; exit 1; }
-chmod 700 "$D" || { echo "ERROR: cloudprobe app dir failed"; exit 1; }
+chmod 711 "$D" || { echo "ERROR: cloudprobe app dir failed"; exit 1; }
+# Offline snapshot spool is written after the probe drops to uid 65534.
+if ! mkdir -p "$D/spool" || ! chown 65534 "$D/spool" || ! chmod 700 "$D/spool"; then
+    chmod 777 "$D/spool" 2>/dev/null || true
+fi
 
 cp "$MOD_PATH/cloudprobe" "$D/cloudprobe.new" && \
     chmod 755 "$D/cloudprobe.new" && \
