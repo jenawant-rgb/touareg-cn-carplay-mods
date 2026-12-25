@@ -118,8 +118,7 @@ static int load_config(const char *path, struct config *c) {
     c->local_port = 6001;
     c->use_tls = 0;
     c->run_uid = 65534;
-    snprintf(c->spool_dir, sizeof(c->spool_dir),
-             "/mnt/app/eso/bin/apps/cloudprobe/spool");
+    snprintf(c->spool_dir, sizeof(c->spool_dir), "/tmp/cloudprobe_spool");
 
     f = fopen(path, "r");
     if (!f) return 0;
@@ -895,6 +894,11 @@ int main(int argc, char **argv) {
     if (!load_config(path, &c)) {
         fprintf(stderr, "cloudprobe: cannot read config %s\n", path);
         return 2;
+    }
+    /* /mnt/app is read-only by policy (and eMMC wear must be avoided), so the
+       offline spool lives in /tmp RAM. It survives network loss until reboot. */
+    if (c.spool_dir[0]) {
+        if (mkdir(c.spool_dir, 0777) == 0 || errno == EEXIST) chmod(c.spool_dir, 0777);
     }
     snprintf(connect_bind_source, sizeof(connect_bind_source), "%s", c.bind_source);
     snprintf(connect_bind_interface, sizeof(connect_bind_interface), "%s", c.bind_interface);
