@@ -1075,3 +1075,29 @@ def test_week_fuel_average_excludes_mileage_before_fuel_tracking(tmp_path):
         assert week["fuelKm"] == 4.0
         assert week["avgL100"] == 22.5
         assert week["estimatedRangeKm"] == 224
+
+
+def test_pwa_icons_use_vw_logo():
+    import json
+    import struct
+    from pathlib import Path
+
+    public = Path(__file__).resolve().parents[1] / "frontend" / "public"
+    manifest = json.loads((public / "manifest.webmanifest").read_text())
+    icons = {icon["src"]: icon for icon in manifest["icons"]}
+    expected = {
+        "/vw-192.png": ((192, 192), "any"),
+        "/vw-512.png": ((512, 512), "any"),
+        "/vw-maskable-512.png": ((512, 512), "maskable"),
+    }
+    assert set(icons) == set(expected)
+    for src, (size, purpose) in expected.items():
+        assert icons[src]["sizes"] == f"{size[0]}x{size[1]}"
+        assert icons[src]["purpose"] == purpose
+        png = (public / src.lstrip("/")).read_bytes()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+        assert struct.unpack(">II", png[16:24]) == size
+    assert (public / "vw-180.png").exists()
+    html = (public.parent / "index.html").read_text()
+    assert 'rel="apple-touch-icon" sizes="180x180" href="/vw-180.png"' in html
+    assert 'rel="icon" type="image/svg+xml" href="/vw.svg"' in html

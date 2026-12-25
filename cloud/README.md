@@ -54,6 +54,8 @@ docker compose ps
 
 已打开的页面启动时、每 60 秒、恢复可见或重新联网时会检查 `sw.js`。发现新版本后新的 Service Worker 立即接管并清理旧缓存，页面自动刷新一次；首次安装 Service Worker 不会触发刷新。发布新版本只需重新构建并替换镜像中的 `frontend/dist`，无需手动清缓存。
 
+PWA 图标统一使用大众 VW 标：`vw.svg` 用于浏览器标签页，`vw-192.png`、`vw-512.png` 用于安装图标，`vw-maskable-512.png` 用于自适应裁切，iOS 使用 `vw-180.png`。清单和页面引用新的图标文件名，避免已安装 PWA 继续使用旧图标缓存。
+
 ## 采集端
 
 在能访问车机无线控制台的可信电脑上配置环境变量 CAR_IP、CAR_PIN、CLOUD_URL 和 DEVICE_KEY，CLOUD_URL 仅填写 HTTPS 源站，例如 https://garage.example.com。车机需要已安装无线控制台、车况快照模块，并有可用的遥测数据源。默认 CarPlay 局域网地址 10.174.189.1 可能仅对配对手机可达，普通电脑需改用可达的局域网接口。确认网络归属后再运行，局域网 HTTP 不加密。

@@ -15,9 +15,14 @@ self.addEventListener("install", (e) =>
         ...paths,
         "/touareg-cr.webp",
         "/icon.svg",
+        "/vw.svg",
         "/manifest.webmanifest",
         "/192.png",
         "/512.png",
+        "/vw-180.png",
+        "/vw-192.png",
+        "/vw-512.png",
+        "/vw-maskable-512.png",
       ]);
       await cache.put("/", html);
       await self.skipWaiting();

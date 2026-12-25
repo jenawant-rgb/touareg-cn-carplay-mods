@@ -21,6 +21,7 @@ files = [
     "frontend/style.css",
     "frontend/Observation.jsx",
     "frontend/vite.config.js",
+    "frontend/scripts/stamp-sw.mjs",
 ]
 files.extend(
     "frontend/public/" + f
@@ -32,6 +33,11 @@ files.extend(
         "manifest.webmanifest",
         "touareg-cr.webp",
         "touareg.svg",
+        "vw.svg",
+        "vw-180.png",
+        "vw-192.png",
+        "vw-512.png",
+        "vw-maskable-512.png",
     )
 )
 with tarfile.open(target, "w:gz") as archive:
