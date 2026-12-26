@@ -961,7 +961,7 @@ function TripDetail({ trip, amap, onDelete }) {
       {trip.openWhileMoving > 0 && (
         <p className="notice">行驶中有 {trip.openWhileMoving} 个采样点检测到门窗/后备箱开启。</p>
       )}
-      <small>所有指标来自 5–30 秒的快照采样，是估算值；采样断开时里程、油耗和温度可能漏记。</small>
+      <small>所有指标来自 5–15 秒的快照采样，是估算值；采样断开时里程、油耗和温度可能漏记。</small>
       <button
         type="button"
         className="trip-delete-link"
@@ -1366,7 +1366,7 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   return (
     <section className="analysis">
       <h2>用车分析</h2>
-      <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒，停车通常约 30 秒，解锁/门窗动作会即时触发采集；油量 1% 分辨率，趋势仅供参考。</small>
+      <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒，停车通常约 15 秒（刚停车 3 分钟内约 5 秒），解锁/门窗动作会即时触发采集；油量 1% 分辨率，趋势仅供参考。</small>
       <h3>
         <CalendarDays size={18} aria-hidden="true" />
         本周 <small>周一至现在 · 按当前累计数据</small>

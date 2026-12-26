@@ -52,6 +52,8 @@ final class DsiAllVoProbe {
     private static long gearWakeEpoch = 0L;
     private static volatile long activityUntilMs = 0L;
     private static volatile int lastDoorMask = -1;
+    private static volatile int lastGearMode = -1;
+    private static final long PARK_FAST_WINDOW_MS = 180000L;
 
     /**
      * 核心控制器既有服务绑定快照（只读传递）。
@@ -829,7 +831,22 @@ final class DsiAllVoProbe {
     }
 
     private static void noteGearMode(int mode) {
-        if (mode == 1 || mode == 3) return; // P / N keep the low-power cadence
+        int prev = lastGearMode;
+        lastGearMode = mode;
+        if (mode == 1 || mode == 3) {
+            // Just shifted from driving into P/N: keep the 5s cadence for a
+            // short settling window, then return to the 15s parked cadence.
+            // A car that booted already in P never gets this extra window.
+            if (prev >= 0 && prev != 1 && prev != 3) {
+                long until = System.currentTimeMillis() + PARK_FAST_WINDOW_MS;
+                if (until > activityUntilMs) activityUntilMs = until;
+                synchronized (GEAR_WAKE_LOCK) {
+                    gearWakeEpoch++;
+                    GEAR_WAKE_LOCK.notifyAll();
+                }
+            }
+            return;
+        }
         noteActivityWake();
     }
 

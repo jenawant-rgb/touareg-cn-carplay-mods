@@ -18,3 +18,15 @@
 - 改成只保留：锁车/Clamp、门位掩码变化、非P/N换挡触发活动窗口；DSICarComfort/Aircon 不再无条件唤醒。
 - 12:14 重新装 41369B jar 并软重启。boot后 12:14:56 uptime42 起5s warm-up；12:16:58 uptime165 → 12:17:24 uptime190（约26s），说明活动窗口结束后已回30s idle。
 - 重启后门/窗/屋顶/后备箱状态均 known=false；位置恢复。首次5s阶段持续约2分钟。
+
+## 15s 驻车空闲采样 + 刚停车 3 分钟 5s 窗口（2026-12-26 15:56）
+
+- 按车主反馈，把 P/N 平稳驻车的空闲等待从 30000ms 调到 15000ms。
+- 新增 `PARK_FAST_WINDOW_MS=180000`：`noteGearMode` 记录上一挡位，发生 行驶挡(D/R 等)→P/N 时把 activityUntil 设为 now+3min（仍走 5s），3 分钟后回 15s。
+  开机就在 P、或解锁/门窗/锁车事件仍走原来的 120s warm-up / 60s activity 窗口，不另延长。
+- 重新构建 VWCloudSense.jar（14 classes，class 48.0，J9 PASS），通过 SSH 替换 100 槽位 jar 后软重启。
+  15:51:50 boot seq0 uptime40；15:53:39 seq17 uptime150→15:53:55 seq18 uptime166→15:54:11 seq19 uptime181，间隔约16s；
+  120s warm-up 后已回到新的 15s idle（此前为30s）。D/R→P 的3分钟5秒窗口待下次行驶后切P实车确认。
+- 前端文案已改为“5–15 秒”和“停车通常约15秒（刚停车3分钟内约5秒）”，并部署云端 web。
+- 本轮重启还验证了 HUD2 Persist：`t=0 hook could not open state file -> slay dio_manager` 自动命中，重连后
+  `/tmp/cluster_cp.state` 598B、vwcn.log 有 `state session=true route=1`，即无需 SSH 手工已自动恢复 HUD。

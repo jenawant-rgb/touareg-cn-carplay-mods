@@ -37,9 +37,9 @@ public final class Activator implements BundleActivator {
                                 DsiAllVoProbe.rebindPositionSubscription();
                             }
                             if (snap.indexOf("\"lowPower\":true") >= 0) {
-                                // P or N at standstill: wait 30s, but a gear
-                                // callback leaving P/N wakes immediately.
-                                DsiAllVoProbe.waitForActiveGear(gearEpoch, DsiAllVoProbe.lowPowerWaitMs(30000L));
+                                // P or N at standstill: wait 15s, but a gear
+                                // callback leaving P/N wakes immediately; a fresh D/R->P/N shift keeps 5s for 3 minutes.
+                                DsiAllVoProbe.waitForActiveGear(gearEpoch, DsiAllVoProbe.lowPowerWaitMs(15000L));
                             } else {
                                 Thread.sleep(5000L);
                             }
