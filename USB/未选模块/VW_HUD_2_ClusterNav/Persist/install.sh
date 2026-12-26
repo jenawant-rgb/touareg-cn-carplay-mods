@@ -35,19 +35,26 @@ restarted=0
 t=0
 while true; do
     chmod 666 $ST 2>/dev/null
-    for f in /tmp/dio_cluster.log /tmp/vwcn.log; do
+    # dio_cluster.so writes its log to the first writable of usb1_0/sda0/sdb0/tmp.
+    # The SD card is present here, so the old /tmp-only FAILED check missed the boot race
+    # (state file created 0644, then chmod 0666 by this script after dio_manager already failed).
+    for f in /fs/usb1_0/dio_cluster.log /fs/sda0/dio_cluster.log /fs/sdb0/dio_cluster.log /tmp/dio_cluster.log /tmp/vwcn.log; do
         if [[ -f $f ]]; then
             set -- $(ls -l $f)
             if [[ -n "$5" && "$5" -gt 2000000 ]]; then : > $f; echo "t=$t truncated $f" >> $PL; fi
         fi
     done
-    if [[ $restarted = 0 && $t -lt 180 && -f /tmp/dio_cluster.log ]]; then
-        if grep -q 'FAILED to open /tmp/cluster_cp.state' /tmp/dio_cluster.log; then
-            restarted=1
-            echo "t=$t hook could not open state file -> slay dio_manager (smartphone_integrator restarts it)" >> $PL
-            ls -l $ST >> $PL
-            slay -f dio_manager >> $PL 2>&1
-        fi
+    if [[ $restarted = 0 && $t -lt 180 ]]; then
+        for f in /fs/usb1_0/dio_cluster.log /fs/sda0/dio_cluster.log /fs/sdb0/dio_cluster.log /tmp/dio_cluster.log; do
+            [[ -f $f ]] || continue
+            if grep -q 'FAILED to open /tmp/cluster_cp.state' $f; then
+                restarted=1
+                echo "t=$t hook could not open state file -> slay dio_manager (smartphone_integrator restarts it)" >> $PL
+                ls -l $ST >> $PL
+                slay -f dio_manager >> $PL 2>&1
+                break
+            fi
+        done
     fi
     if [[ ! -e /tmp/vwcn_seen && -f /tmp/vwcn.log ]]; then : > /tmp/vwcn_seen; echo "t=$t /tmp/vwcn.log appeared" >> $PL; fi
     # v18 drive log: a USB drive with a "drive_logs" folder switches it on (the Java plugin writes 10 s
