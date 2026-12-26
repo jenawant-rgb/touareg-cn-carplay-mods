@@ -39,7 +39,7 @@ public final class Activator implements BundleActivator {
                             if (snap.indexOf("\"lowPower\":true") >= 0) {
                                 // P or N at standstill: wait 30s, but a gear
                                 // callback leaving P/N wakes immediately.
-                                DsiAllVoProbe.waitForActiveGear(gearEpoch, 30000L);
+                                DsiAllVoProbe.waitForActiveGear(gearEpoch, DsiAllVoProbe.lowPowerWaitMs(30000L));
                             } else {
                                 Thread.sleep(5000L);
                             }

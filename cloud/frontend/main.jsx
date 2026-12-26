@@ -1320,7 +1320,7 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   return (
     <section className="analysis">
       <h2>用车分析</h2>
-      <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒、停车约 30 秒采样，油量 1% 分辨率，趋势仅供参考。</small>
+      <small>根据车机上报的油量百分比、续航和里程估算；行车约 5 秒，停车通常约 30 秒，解锁/门窗动作会即时触发采集；油量 1% 分辨率，趋势仅供参考。</small>
       <h3>
         <CalendarDays size={18} aria-hidden="true" />
         本周 <small>周一至现在 · 按当前累计数据</small>

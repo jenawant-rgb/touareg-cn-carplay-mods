@@ -50,6 +50,8 @@ final class DsiAllVoProbe {
     private static long lastPositionRebindMs = 0L;
     private static final Object GEAR_WAKE_LOCK = new Object();
     private static long gearWakeEpoch = 0L;
+    private static volatile long activityUntilMs = 0L;
+    private static volatile int lastDoorMask = -1;
 
     /**
      * 核心控制器既有服务绑定快照（只读传递）。
@@ -650,10 +652,24 @@ final class DsiAllVoProbe {
                         && "updateDynamicVehicleInfoMidFrequent".equals(methodName)) {
                     int gearMode = gearModeOf(payload);
                     if (gearMode >= 0) noteGearMode(gearMode);
+                    int doorMask = doorMaskOf(payload);
+                    if (doorMask >= 0 && doorMask != lastDoorMask) {
+                        lastDoorMask = doorMask;
+                        noteActivityWake();
+                    }
                 }
                 if ("DSIPowerManagement".equals(svcKey)
                         && ("updateCarLocked".equals(methodName)
                             || "updateClampSignal".equals(methodName))) {
+                    noteActivityWake();
+                }
+                if ("DSICarComfort".equals(svcKey)
+                        && (methodName.indexOf("DoorLocking") >= 0
+                            || methodName.indexOf("Sunroof") >= 0)) {
+                    noteActivityWake();
+                }
+                if ("DSICarAirCondition".equals(svcKey)
+                        && "updateAirconPureAirExtended".equals(methodName)) {
                     noteActivityWake();
                 }
             }
@@ -784,6 +800,7 @@ final class DsiAllVoProbe {
                     Thread.currentThread().interrupt();
                 }
             }
+            activityUntilMs = System.currentTimeMillis() + 120000L;
             return true;
         }
     }
@@ -808,7 +825,12 @@ final class DsiAllVoProbe {
         }
     }
 
+    static long lowPowerWaitMs(long idleMs) {
+        return System.currentTimeMillis() < activityUntilMs ? 5000L : idleMs;
+    }
+
     private static void noteActivityWake() {
+        activityUntilMs = System.currentTimeMillis() + 60000L;
         synchronized (GEAR_WAKE_LOCK) {
             gearWakeEpoch++;
             GEAR_WAKE_LOCK.notifyAll();
@@ -840,6 +862,45 @@ final class DsiAllVoProbe {
             if (v instanceof Number) return ((Number) v).intValue();
         }
         return -1;
+    }
+
+    private static int doorBit(Object v) {
+        if (v instanceof Boolean) return ((Boolean) v).booleanValue() ? 1 : 0;
+        if (v instanceof Number) return ((Number) v).intValue() != 0 ? 1 : 0;
+        return -1;
+    }
+
+    private static int doorMaskOf(Object payload) {
+        if (payload == null) return -1;
+        Object source = payload;
+        if (payload.getClass().isArray()) {
+            int len = Array.getLength(payload);
+            for (int i = 0; i < len; i++) {
+                Object item = Array.get(payload, i);
+                if (item != null && !(item instanceof Number) && !(item instanceof Boolean)) {
+                    source = item;
+                    break;
+                }
+            }
+        }
+        String[] names = new String[] {
+            "doorStateDriver", "doorStateCoDriver", "doorStateRearDriver", "doorStateRearCoDriver"
+        };
+        int mask = 0;
+        Field[] fs = collectInstanceFields(source.getClass());
+        for (int k = 0; k < names.length; k++) {
+            boolean got = false;
+            for (int i = 0; i < fs.length; i++) {
+                if (!names[k].equals(fs[i].getName())) continue;
+                int bit = doorBit(readFieldValQuiet(fs[i], source));
+                if (bit < 0) return -1;
+                if (bit != 0) mask |= (1 << k);
+                got = true;
+                break;
+            }
+            if (!got) return -1;
+        }
+        return mask;
     }
 
     static void rebindPositionSubscription() {
