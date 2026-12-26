@@ -110,6 +110,8 @@ header strong {
     0 14px 28px -26px #173f3d66;
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   backdrop-filter: blur(16px) saturate(1.25);
+  /* iOS 26 WebKit can paint fixed layers at a stale scroll position. */
+  transform: translateZ(0);
 }
 .topbar-inner {
   display: flex;
@@ -394,7 +396,8 @@ nav {
   position: fixed;
   bottom: calc(12px + env(safe-area-inset-bottom));
   left: 50%;
-  transform: translateX(-50%);
+  /* Keep the tab bar on its own compositing layer (iOS 26 paint bug). */
+  transform: translateX(-50%) translateZ(0);
   border-radius: 24px;
   width: min(94%, 500px);
   padding: 6px;
