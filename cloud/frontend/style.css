@@ -15,6 +15,14 @@ body.map-open {
     overflow-x: clip;
   }
 }
+html.modal-open {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 :root {
   font:
     15px -apple-system,
@@ -463,6 +471,11 @@ dialog {
   border-radius: 22px;
   color: inherit;
   background: #eff5f5;
+}
+dialog[open] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
   background: #0d232e66;

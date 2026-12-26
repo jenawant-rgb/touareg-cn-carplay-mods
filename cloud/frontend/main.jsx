@@ -105,6 +105,49 @@ async function api(path, method = "GET", body) {
   if (!response.ok) throw Error(String(response.status));
   return response.json();
 }
+let modalScrollLocks = 0;
+let savedModalScroll = null;
+function lockModalScroll() {
+  if (modalScrollLocks++ > 0) return;
+  const body = document.body;
+  savedModalScroll = {
+    x: window.scrollX,
+    y: window.scrollY,
+    overflow: body.style.overflow,
+    position: body.style.position,
+    top: body.style.top,
+    left: body.style.left,
+    right: body.style.right,
+  };
+  document.documentElement.classList.add("modal-open");
+  body.classList.add("modal-open");
+  body.style.overflow = "hidden";
+  body.style.position = "fixed";
+  body.style.top = `-${savedModalScroll.y}px`;
+  body.style.left = "0";
+  body.style.right = "0";
+}
+function unlockModalScroll() {
+  if (modalScrollLocks === 0 || --modalScrollLocks > 0) return;
+  const body = document.body;
+  const saved = savedModalScroll;
+  savedModalScroll = null;
+  document.documentElement.classList.remove("modal-open");
+  body.classList.remove("modal-open");
+  body.style.overflow = saved.overflow;
+  body.style.position = saved.position;
+  body.style.top = saved.top;
+  body.style.left = saved.left;
+  body.style.right = saved.right;
+  window.scrollTo(saved.x, saved.y);
+}
+function useModalScrollLock(open) {
+  useEffect(() => {
+    if (!open) return;
+    lockModalScroll();
+    return unlockModalScroll;
+  }, [open]);
+}
 function Sensors({ d }) {
   return (
     <div className="sensors">
@@ -220,6 +263,7 @@ function Parking({ row, amap, history = [], missing = null }) {
   const lon = p ? Number(p.lon) : null;
   const [address, setAddress] = useState("");
   const [addressFailed, setAddressFailed] = useState(false);
+  useModalScrollLock(open);
 
   useEffect(() => {
     if (lat === null || lon === null) {
@@ -381,6 +425,8 @@ function ParkingHistory({ items = [], amap }) {
   const mapDiv = useRef(null);
   const mapObj = useRef(null);
   const locationKey = items.map((x) => x.lat + "," + x.lon).join("|");
+  useModalScrollLock(listOpen);
+  useModalScrollLock(Boolean(selected));
 
   useEffect(() => {
     const dialog = listDialog.current;
@@ -1720,6 +1766,7 @@ function App() {
       if (socket && socket.readyState < 2) socket.close();
     };
   }, [signedIn]);
+  useModalScrollLock(Boolean(detail));
   useEffect(() => {
     if (detail) dialog.current?.showModal();
     else dialog.current?.close();
