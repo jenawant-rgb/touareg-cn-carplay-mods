@@ -952,6 +952,65 @@ def test_parking_history_uses_persisted_trip_endpoints(client):
     assert any(abs(h["lat"] - 37.02) < 1e-6 for h in more)
 
 
+def test_parking_history_soft_delete_hides_only_the_place(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "parking-place-delete.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.post("/api/session", json={"key": OWNER}).is_success
+        enable_trip_recording(c)
+        posts = [
+            sample(now - 120, parked=True, odoKm=100, position={"lat": 37.0, "lon": 121.0}),
+            sample(now - 90, parked=False, speedKmh=20, odoKm=101, position={"lat": 37.01, "lon": 121.01}),
+            sample(now - 60, parked=True, odoKm=102, position={"lat": 37.02, "lon": 121.02}),
+            sample(now - 30, parked=False, speedKmh=20, odoKm=103, position={"lat": 37.03, "lon": 121.03}),
+            sample(now - 10, parked=True, odoKm=104, position={"lat": 37.04, "lon": 121.04}),
+        ]
+        for post in posts:
+            assert c.post("/api/snapshots", json=post, headers=AUTH).is_success
+
+        before = c.get("/api/dashboard").json()
+        target = before["parkingHistory"][0]
+        assert abs(target["lat"] - 37.04) < 1e-6
+        trip_starts = [trip["start"] for trip in before["trips"]]
+        assert trip_starts
+
+        response = c.request(
+            "DELETE",
+            "/api/parking-place",
+            json={"lat": target["lat"], "lon": target["lon"]},
+        )
+        assert response.status_code == 200 and response.json()["ok"] is True
+        after = c.get("/api/dashboard").json()
+        assert not any(
+            abs(item["lat"] - 37.04) < 1e-6 and abs(item["lon"] - 121.04) < 1e-6
+            for item in after["parkingHistory"]
+        )
+        assert any(abs(item["lat"] - 37.02) < 1e-6 for item in after["parkingHistory"])
+        assert [trip["start"] for trip in after["trips"]] == trip_starts
+        assert after["parking"]["data"]["position"]["lat"] == 37.04
+        assert after["history"][0]["data"]["position"]["lat"] == 37.04
+        assert c.request(
+            "DELETE",
+            "/api/parking-place",
+            json={"lat": target["lat"], "lon": target["lon"]},
+        ).is_success
+        assert c.request(
+            "DELETE", "/api/parking-place", json={"lat": 100, "lon": 0}
+        ).status_code == 422
+
+    with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            "SELECT deleted_at FROM parking_place_deletions WHERE place = ?",
+            ("37.0400,121.0400",),
+        ).fetchone()
+        assert row is not None and row[0] is not None
+        assert conn.execute("SELECT count(*) FROM snapshots").fetchone()[0] == len(posts)
+        assert conn.execute("SELECT count(*) FROM trip_records").fetchone()[0] >= 1
+
+
 def test_week_summary_mileage_fuel_and_estimated_range(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success

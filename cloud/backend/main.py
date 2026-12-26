@@ -149,6 +149,13 @@ trip_records = Table(
     Column("deleted_at", BigInteger, nullable=True),
 )
 
+parking_place_deletions = Table(
+    "parking_place_deletions",
+    DB,
+    Column("place", String(40), primary_key=True),
+    Column("deleted_at", BigInteger, nullable=False),
+)
+
 
 daily_stats = Table(
     "daily_stats",
@@ -197,6 +204,12 @@ def local_day(captured):
     return time.strftime("%Y-%m-%d", time.gmtime(int(captured) + LOCAL_TZ_OFFSET))
 
 
+def parking_place_key(lat, lon):
+    lat = round(float(lat), 4) + 0.0
+    lon = round(float(lon), 4) + 0.0
+    return f"{lat:.4f},{lon:.4f}"
+
+
 class Position(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     lat: float = Field(ge=-90, le=90)
@@ -218,6 +231,12 @@ class TankCapacity(BaseModel):
 class TripRecording(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
+
+
+class ParkingPlaceDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
 
 
 class Maintenance(BaseModel):
@@ -1714,6 +1733,9 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 .scalars()
                 .all()
             )
+            deleted_places = set(
+                conn.execute(select(parking_place_deletions.c.place)).scalars().all()
+            )
         result, seen = [], set()
         sources = []
         if current is not None:
@@ -1734,8 +1756,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 lon = float(position["lon"])
             except (KeyError, TypeError, ValueError):
                 continue
-            key = (round(lat, 4), round(lon, 4))
-            if key in seen:
+            key = parking_place_key(lat, lon)
+            if key in seen or key in deleted_places:
                 continue
             seen.add(key)
             result.append(dict(time=when, lat=lat, lon=lon))
@@ -1973,6 +1995,24 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 )
         notify_live()
         return {"ok": True, "start": start}
+
+    @app.delete("/api/parking-place", dependencies=[Depends(viewer)])
+    def delete_parking_place(place: ParkingPlaceDelete):
+        key = parking_place_key(place.lat, place.lon)
+        with engine.begin() as conn:
+            exists = conn.execute(
+                select(parking_place_deletions.c.place).where(
+                    parking_place_deletions.c.place == key
+                )
+            ).first()
+            if exists is None:
+                conn.execute(
+                    parking_place_deletions.insert().values(
+                        place=key, deleted_at=int(time.time())
+                    )
+                )
+        notify_live()
+        return {"ok": True, "place": key}
 
     def live_json(payload):
         return json.dumps(

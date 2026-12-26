@@ -993,16 +993,20 @@ dialog.mapdialog[open] {
 .trip-tail b { font-weight: 600; }
 .tank-form input { max-width: 180px; }
 
-.trip-record { gap: 4px; }
-.trip-open {
+.trip-record,
+.parking-history-record { gap: 4px; }
+.trip-open,
+.parking-history-open {
   flex: 1;
   min-width: 0;
   justify-content: flex-start;
   gap: 10px;
   text-align: left;
 }
+.parking-history-open > div { flex: 1; min-width: 0; }
 .record-copy { flex: 1; min-width: 0; }
-.trip-delete {
+.trip-delete,
+.parking-history-delete {
   flex: 0 0 auto;
   width: 40px;
   min-height: 40px;
@@ -1010,7 +1014,8 @@ dialog.mapdialog[open] {
   background: #fff3ea;
   color: #9c4510;
 }
-.trip-delete:hover:not(:disabled) {
+.trip-delete:hover:not(:disabled),
+.parking-history-delete:hover:not(:disabled) {
   background: #fbe4d7;
   color: #7b2e10;
 }

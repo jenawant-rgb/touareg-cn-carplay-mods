@@ -252,7 +252,7 @@ function loadAmap(amap) {
   }
   return amapLoaderPromise;
 }
-function Parking({ row, amap, history = [], missing = null }) {
+function Parking({ row, amap, history = [], missing = null, onDelete }) {
   const [open, setOpen] = useState(false);
   const [mapError, setMapError] = useState("");
   const mapDialog = useRef(null);
@@ -381,7 +381,7 @@ function Parking({ row, amap, history = [], missing = null }) {
             {missing.lastLocated ? "，上方显示的是最后一次有效位置" : "，且没有历史有效位置"}。
           </p>
         )}
-        <ParkingHistory items={history} amap={amap} />
+        <ParkingHistory items={history} amap={amap} onDelete={onDelete} />
       </div>
       <dialog
         ref={mapDialog}
@@ -415,11 +415,12 @@ function Parking({ row, amap, history = [], missing = null }) {
     </>
   );
 }
-function ParkingHistory({ items = [], amap }) {
+function ParkingHistory({ items = [], amap, onDelete }) {
   const [listOpen, setListOpen] = useState(false);
   const [addresses, setAddresses] = useState({});
   const [selected, setSelected] = useState(null);
   const [mapError, setMapError] = useState("");
+  const [deletingKey, setDeletingKey] = useState("");
   const listDialog = useRef(null);
   const mapDialog = useRef(null);
   const mapDiv = useRef(null);
@@ -427,6 +428,21 @@ function ParkingHistory({ items = [], amap }) {
   const locationKey = items.map((x) => x.lat + "," + x.lon).join("|");
   useModalScrollLock(listOpen);
   useModalScrollLock(Boolean(selected));
+
+  useEffect(() => {
+    if (!items.length) setListOpen(false);
+  }, [items.length]);
+
+  async function removePlace(item, key) {
+    if (deletingKey) return;
+    if (!window.confirm("确认删除这个停车地点？")) return;
+    setDeletingKey(key);
+    try {
+      await onDelete(item);
+    } finally {
+      setDeletingKey("");
+    }
+  }
 
   useEffect(() => {
     const dialog = listDialog.current;
@@ -521,22 +537,38 @@ function ParkingHistory({ items = [], amap }) {
           {items.map((item) => {
             const key = item.lat + "," + item.lon;
             return (
-              <button
-                type="button"
-                className="record"
-                key={key}
-                onClick={() => {
-                  listDialog.current?.close();
-                  setSelected(item);
-                }}
-              >
-                <span className="symbol"><MapPin /></span>
-                <div>
-                  <strong>{addresses[key] || "正在获取地址…"}</strong>
-                  <small>{date(item.time)} · 点击查看地图</small>
-                </div>
-                <ChevronRight size={18} />
-              </button>
+              <div className="record parking-history-record" key={key}>
+                <button
+                  type="button"
+                  className="parking-history-open"
+                  disabled={Boolean(deletingKey)}
+                  onClick={() => {
+                    listDialog.current?.close();
+                    setSelected(item);
+                  }}
+                >
+                  <span className="symbol"><MapPin /></span>
+                  <div>
+                    <strong>{addresses[key] || "正在获取地址…"}</strong>
+                    <small>{date(item.time)} · 点击查看地图</small>
+                  </div>
+                  <ChevronRight size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="parking-history-delete"
+                  aria-label={`删除停车地点 ${date(item.time)}`}
+                  title="删除停车地点"
+                  disabled={Boolean(deletingKey)}
+                  onClick={() => removePlace(item, key)}
+                >
+                  {deletingKey === key ? (
+                    <LoaderCircle className="spin" size={18} aria-hidden="true" />
+                  ) : (
+                    <Trash2 size={18} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             );
           })}
         </div>
@@ -642,7 +674,7 @@ function Sources({ row }) {
   );
 }
 
-function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory, tripEnabled, parkingMissing }) {
+function Status({ row, now, parking, open, stale, controls, reload, amap, maintenance, parkingHistory, tripEnabled, parkingMissing, onDeleteParking }) {
   const d = row?.data ?? EMPTY,
     captured = row?.captured ?? null,
     delta = captured == null ? null : now - captured,
@@ -725,7 +757,13 @@ function Status({ row, now, parking, open, stale, controls, reload, amap, mainte
         </section>
         {controls && <Controls {...{ controls, row, recent, reload }} />}
         {tripEnabled && (
-          <Parking row={parking} amap={amap} history={parkingHistory} missing={parkingMissing} />
+          <Parking
+            row={parking}
+            amap={amap}
+            history={parkingHistory}
+            missing={parkingMissing}
+            onDelete={onDeleteParking}
+          />
         )}
         <Telemetry d={d} />
       </div>
@@ -1705,6 +1743,14 @@ function App() {
       }
     }
   }
+  async function deleteParkingPlace(place) {
+    try {
+      await api("parking-place", "DELETE", { lat: place.lat, lon: place.lon });
+      await reload();
+    } catch {
+      window.alert("删除失败，请稍后重试。");
+    }
+  }
   const signedIn = state !== null;
   useEffect(() => {
     reload();
@@ -1880,6 +1926,7 @@ function App() {
                 parkingHistory={state.parkingHistory}
                 parkingMissing={state.parkingMissing}
                 tripEnabled={tripEnabled}
+                onDeleteParking={deleteParkingPlace}
               />
             </div>}
           {tab === 1 && tripEnabled && state.freshness === "stale" && row?.data?.parked !== true && (
