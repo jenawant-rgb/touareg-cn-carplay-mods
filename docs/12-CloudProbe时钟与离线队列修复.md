@@ -23,3 +23,14 @@
   已有外部存储自动选择（/fs/sda0 .../cloudprobe_spool，否则 /tmp 平铺）不变。
 - 首次 heartbeat 的 detail 设为 `spool=<实际目录>`（<=40 字符），可通过 `/api/probe/heartbeats` 确认选了 SD 还是 /tmp。
 - 仍需下一次装 U盘后观察：第一跳 detail 出现 spool=/fs/sda0/... 即 SD 生效；跨重启记录也应带正确时间。
+
+## 10:21 安装后仍无上报：ts 被二次×1000
+
+- 10:21 新时钟版重启。heartbeat 恢复，但 10:21–10:24 没新快照。
+- 根因：CloudSense 的 `ts` 是毫秒（未校时时例如 43123），旧 `snapshot_ts_ms` 里
+  `if (v < 1e11) v *= 1000` 把它当“秒”再次×1000 → 43123000。加完 server clock_offset 后
+  得到 `server_now + 999*uptime`（未来几十小时），被 server 的 >now+5 拒绝。2xx accepted=0 仍删文件。
+- 修：`snapshot_ts_ms` 永远按毫秒（CloudSense 契约就是 System.currentTimeMillis），删掉秒转换启发式。
+- 过渡：云端对于整批 min(captured)>now+5 的旧校准版数据也临时 `shift=now-max(captured)` 拉回现在，
+  已使 10:24:01 起恢复；客户端修好后会传正常时间，server fallback 不再触发。
+- 仍需再装 U盘 的 CloudProbe；首次 detail spool=... 仍待验证。

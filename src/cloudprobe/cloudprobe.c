@@ -769,7 +769,6 @@ static long long snapshot_ts_ms(const char *snapshot) {
         v = v * 10 + (*p - '0');
         p++;
     }
-    if (v < 100000000000LL) v *= 1000LL;  /* seconds -> milliseconds */
     if (v <= 0) return 0;
     return v;
 }

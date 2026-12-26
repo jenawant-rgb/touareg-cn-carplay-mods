@@ -1054,6 +1054,10 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         shift = 0
         if raw_caps and max(raw_caps) < 30 * DAY:
             shift = now - max(raw_caps)
+        elif raw_caps and min(raw_caps) > now + 5:
+            # 旧时钟校准版误把 uptime 毫秒当秒，多乘了1000 -> 整批在未来。
+            # 逐条上传时把最新一条拉回现在，先恢复实时；客户端稍后再修。
+            shift = now - max(raw_caps)
         with engine.begin() as conn:
             wanted = [captured + shift for captured in raw_caps]
             existing = set(
