@@ -636,23 +636,15 @@ static int post_probe(const struct config *c, const char *path, const char *body
 
 static int fetch_local_snapshot(const struct config *c, char **body_out, int *code_out) {
     int status = 0;
-    if (http_exchange(c->local_host, c->local_host, c->local_port, "GET", "/snapshot", NULL,
-                      NULL, snapshot_buf, sizeof(snapshot_buf), &status) < 0) {
-        *code_out = status;
-    } else {
-        *code_out = status;
-        if (status == 200) {
-            char *body = response_body(snapshot_buf, &status);
-            if (body && snapshot_usable(body)) {
-                *body_out = body;
-                return 1;
-            }
-        }
-    }
 
-    /* Light CloudSense mode: no VoiceClimate HTTP server, so read its same-schema
-       snapshot file.  The file must be a plain snapshot object (not POST wrapper),
-       already complete with a closing brace, exactly like GET /snapshot's body. */
+    /* Prefer the same-schema CloudSense file when configured.  After
+       VW_VoiceClimate is installed too, both sources exist.  Its /snapshot
+       reports airOpeningsKnown=false/trunkKnown=false and has no top-level GPS
+       position, while CloudSense has all three.  The server ignores the extra
+       VoiceClimate-only fields, so the file is the complete dashboard source.
+       The file must be a plain snapshot object (not a POST wrapper), already
+       complete with a closing brace.  Fall back to the HTTP endpoint when the
+       file is absent or unusable (full/cluster mode). */
     if (c->local_snapshot_file[0]) {
         FILE *f = fopen(c->local_snapshot_file, "r");
         if (f) {
@@ -673,6 +665,20 @@ static int fetch_local_snapshot(const struct config *c, char **body_out, int *co
                 }
             }
             fclose(f);
+        }
+    }
+
+    if (http_exchange(c->local_host, c->local_host, c->local_port, "GET", "/snapshot", NULL,
+                      NULL, snapshot_buf, sizeof(snapshot_buf), &status) < 0) {
+        *code_out = status;
+    } else {
+        *code_out = status;
+        if (status == 200) {
+            char *body = response_body(snapshot_buf, &status);
+            if (body && snapshot_usable(body)) {
+                *body_out = body;
+                return 1;
+            }
         }
     }
     return 0;
