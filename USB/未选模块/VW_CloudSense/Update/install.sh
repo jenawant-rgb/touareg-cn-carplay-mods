@@ -1,14 +1,14 @@
 #!/bin/ksh
-# VW_CloudSense: 云·途锐 lightweight read-only DSI probe (bundle slot 97 in light mode).
+# VW_CloudSense: 云·途锐 lightweight read-only DSI probe (bundle slot 100 in light mode).
 # Do not install together with VW_HUD_3_CarPlayCluster (which uses slot 97).
 B=/mnt/app/eso/hmi/lsd/config/bundles.properties
 JD=/mnt/app/eso/hmi/lsd/jars
 JAR=VWCloudSense.jar
 J="$JD/$JAR"
-BID=97
+BID=100
 BNAME=VWCloudSense
 BACT=vwcs.Activator
-BCMT="# VWCloudSense: yuntuorui light read-only DSI probe (slot 97)"
+BCMT="# VWCloudSense: yuntuorui light read-only DSI probe (slot 100)"
 
 echo "=== VW_CloudSense install ($RELEASE_VERSION) ==="
 [ -s "$MOD_PATH/$JAR" ] || { echo "ERROR: VWCloudSense.jar missing"; exit 1; }
@@ -36,19 +36,27 @@ if [ "$CONFLICT" != "0" ]; then
     echo "ERROR: bundle slot $BID is used by another module (VWClusterNav?). Use light mode only, or remove the other module."; exit 1
 fi
 
-awk -v bid="$BID" -v bname="$BNAME" -v bact="$BACT" -v bcmt="$BCMT" '
+# Migrate the old slot 97 registration only when it is exactly our legacy VWCloudSense;
+# never touch slot 97 when it belongs to VWClusterNav/HUD.
+LEGACY97=0
+if grep -q '^Bundle.Name.97 = VWCloudSense$' "$B" && grep -q '^Bundle.Activator.97 = vwcs.Activator$' "$B"; then
+    LEGACY97=1
+    echo "legacy VWCloudSense slot 97 detected; migrating to slot $BID"
+fi
+
+awk -v bid="$BID" -v bname="$BNAME" -v bact="$BACT" -v bcmt="$BCMT" -v legacy97="$LEGACY97" '
 BEGIN { blanks=0; skipped=0 }
 /^Bundle\.Startup\.Lateload[ \t]*=/ {
   for(k=0;k<blanks;k++) print ""; blanks=0; skipped=0
   line=$0; sub(/\r$/, "", line); p=index(line,"="); lhs=substr(line,1,p); rhs=substr(line,p+1); gsub(/[ \t]+/, "", rhs)
   n=split(rhs,a,","); out=""
-  for(i=1;i<=n;i++) if(a[i]!="" && a[i]!=bid) out=(out==""?a[i]:out "," a[i])
+  for(i=1;i<=n;i++) if(a[i]!="" && a[i]!=bid && !(legacy97==1 && a[i]=="97")) out=(out==""?a[i]:out "," a[i])
   out=(out==""?bid:out "," bid)
   print lhs " " out; next
 }
 {
   line=$0; sub(/\r$/, "", line)
-  if (index(line, "# " bname ":")==1 || line ~ ("^Bundle\\.(Name|Activator)\\." bid "[ \t]*=")) {
+  if (index(line, "# " bname ":")==1 || line ~ ("^Bundle\\.(Name|Activator)\\." bid "[ \t]*=") || (legacy97==1 && line ~ "^Bundle\\.(Name|Activator)\\.97[ \t]*=")) {
     if (skipped==0 && blanks>0) blanks--
     skipped=1; next
   }
@@ -76,7 +84,7 @@ if [ -w "$B" ] || mount -uw /mnt/app; then
     mv -f "$B.cs-new" "$B" || { echo "ERROR: VW_CloudSense install failed"; rm -f "$J.cs-new" "$B.cs-new" /tmp/bp_cs_new; exit 1; }
   sync
   rm -f /tmp/bp_cs_new
-  echo "=== VW_CloudSense install done (bundle 97; reboot starts it) ==="
+  echo "=== VW_CloudSense install done (bundle $BID; reboot starts it) ==="
 else
   echo "ERROR: cannot mount /mnt/app writable"; rm -f /tmp/bp_cs_new; exit 1
 fi
