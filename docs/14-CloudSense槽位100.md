@@ -11,3 +11,12 @@
 - 注意：HUD 的 Dash 遥测在检测到 wifi_dev 时仍会订阅，CloudSense 也订阅少量 DSI；两套只读读取可能重复，但不是槽位冲突。
   如果未来要避免重复订阅，可在确认 HUD 稳定后让云端改从 HUD 遥测取值（尚未实车验证）。
 - 已计划在实车用新 install.sh 迁移（先移除97再注册100），重启验证云数据继续正常。
+
+## 实车迁移验证（2026-12-26 13:56）
+
+- 通过 SSH 用新版 install.sh（MOD_PATH=/mnt/app/eso/hmi/lsd/jars）执行：日志 `legacy VWCloudSense slot 97 detected; migrating to slot 100`；
+  `Lateload=61,62,95,100`，`Bundle.Name.100=VWCloudSense`，97 已无 CloudSense 条目，/mnt/app 恢复只读。
+- 调 8080 reboot_hu 软重启。13:57:31 seq0 uptime37 `boot;spool=/fs/sda0/cloudprobe_spool`；
+  13:57:37 seq1 `ok;spool=...`；13:57:41 快照新且 doors/windows/roof/trunk 都在（locked null 正常）。
+  说明 100 槽位被 HMI 正常加载，云上报继续。
+- 重启后临时热点会关，SSH 又超时；需要再开热点/SSH 才能通过 SSH 装 HUD，或用新 U 盘包。
