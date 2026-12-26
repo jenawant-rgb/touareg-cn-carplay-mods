@@ -1,0 +1,25 @@
+# CloudProbe 时钟与离线队列修复（2026-12-26 上午）
+
+## 现象
+
+- 12-26 09:58 安装带 SD 队列的 CloudProbe 后，心跳恢复但云端快照一直停在 09:52:31。
+- Heartbeat 的 `sent` 字段等于 `uptime`（43、44、...），说明车机没有 RTC 校时，
+  `snapshot.ts` 只是从 1970 起的开机秒数（例如 311834）。
+- `/api/probe/snapshots` 只用 captured 原时间来校验 3 天窗口；这些“1970 秒数”被 server
+  rejected，接口仍返回 200 且带 `accepted=0`。CloudProbe 只看 2xx 就把文件删了 → 无最新快照。
+
+## 云端临时兼容（已上线）
+
+- `probe_snapshots`: 如果整批 captured 都小于 30 天（明显 boot-relative，而不是真实 1970 时间戳），
+  以 `shift=now-max(raw_caps)` 平移整批 → 最新一条=现在，保留相对间隔。
+- 真正 4 天前的 captured 仍 rejected（已有测试覆盖）。正常可信时间不受影响。
+- 10:02:59 起恢复 accepted=1，最新快照继续更新；这只当作旧客户端兼容，相对跨重启时间不好。
+
+## CloudProbe 客户端修正（已构建，待实车装）
+
+- 心跳响应本来有 `now`（server epoch）。新增 response_server_now() 解析，`clock_offset = server_now - now`。
+- 新快照入队前：若 snapshot.ts 与 server_now 差 >3天，则用 `ts_sec + clock_offset`。
+- spool_flush：对旧 raw 队列中的 captured 做同样校准，按校准后的 captured 排序后批量发送（保持跨 boot 的顺序）；
+  已有外部存储自动选择（/fs/sda0 .../cloudprobe_spool，否则 /tmp 平铺）不变。
+- 首次 heartbeat 的 detail 设为 `spool=<实际目录>`（<=40 字符），可通过 `/api/probe/heartbeats` 确认选了 SD 还是 /tmp。
+- 仍需下一次装 U盘后观察：第一跳 detail 出现 spool=/fs/sda0/... 即 SD 生效；跨重启记录也应带正确时间。

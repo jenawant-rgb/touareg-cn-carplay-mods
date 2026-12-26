@@ -1256,3 +1256,20 @@ def test_parking_missing_flags_latest_parked_without_position(client):
     assert view["parking"]["captured"] == now - 90
     assert view["parkingMissing"]["captured"] == now - 30
     assert view["parkingMissing"]["lastLocated"] == now - 90
+
+
+def test_probe_batch_rebases_unsynced_boot_relative_clock(client):
+    # Car has no RTC after boot: snapshot.ts is uptime seconds, e.g. 311834.
+    now = int(time.time())
+    assert client.post("/api/session", json={"key": OWNER}).is_success
+    a = sample(now)["snapshot"]
+    b = sample(now)["snapshot"]
+    r = client.post(
+        "/api/probe/snapshots",
+        json={"items": [{"captured": 311834, "snapshot": a}, {"captured": 311864, "snapshot": b}]},
+        headers=AUTH,
+    )
+    assert r.status_code == 200 and r.json()["accepted"] == 2
+    view = client.get("/api/dashboard").json()
+    assert view["history"][0]["captured"] - view["history"][1]["captured"] == 30
+    assert 0 <= view["now"] - view["history"][0]["captured"] <= 3

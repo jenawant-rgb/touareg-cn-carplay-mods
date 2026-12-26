@@ -1047,8 +1047,15 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
         """Upload queued snapshots with their original capture time (offline backfill)."""
         now = int(time.time())
         accepted = duplicates = rejected = 0
+        # 车机没有 RTC：刚启动时 snapshot.ts 是很小的开机秒数（< 30天）。
+        # 对明显 boot-relative 的整批时间戳，以“最新一条=现在”平移回真实时间，
+        # 保留快照间相对间隔；真正过期的 4 天前上传仍拒绝，正常可信时间戳不受影响。
+        raw_caps = [item.captured for item in batch.items]
+        shift = 0
+        if raw_caps and max(raw_caps) < 30 * DAY:
+            shift = now - max(raw_caps)
         with engine.begin() as conn:
-            wanted = [item.captured for item in batch.items]
+            wanted = [captured + shift for captured in raw_caps]
             existing = set(
                 conn.execute(
                     select(snapshots.c.captured).where(snapshots.c.captured.in_(wanted))
@@ -1056,8 +1063,8 @@ def create_app(demo=False, url=None, owner="", device="", amap_key="", amap_secu
                 .scalars()
                 .all()
             )
-            for item in batch.items:
-                captured = item.captured
+            for item, shifted in zip(batch.items, wanted):
+                captured = shifted
                 if captured < now - 3 * DAY or captured > now + 5:
                     rejected += 1
                     continue

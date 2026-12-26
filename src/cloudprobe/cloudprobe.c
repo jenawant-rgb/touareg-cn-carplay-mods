@@ -774,6 +774,24 @@ static long long snapshot_ts_ms(const char *snapshot) {
     return v;
 }
 
+static long long response_server_now(const char *s) {
+    const char *p = strstr(s, "\"now\"");
+    long long v = 0;
+    if (!p) return 0;
+    p += 5;
+    while (*p && *p != ':') p++;
+    if (!*p) return 0;
+    p++;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p < '0' || *p > '9') return 0;
+    while (*p >= '0' && *p <= '9') {
+        if (v > 99999999999999LL) return 0;
+        v = v * 10 + (*p - '0');
+        p++;
+    }
+    return v > 1000000000LL ? v : 0;
+}
+
 static int spool_enqueue(const struct config *c, long long ts_ms, const char *snapshot) {
     char name[64];
     char path[512];
@@ -817,8 +835,9 @@ static int spool_cmp_name(const void *a, const void *b) {
 
 /* POST up to SPOOL_BATCH oldest queued snapshots as {"items":[...]}. */
 static int spool_flush(const struct config *c, char *response, size_t response_cap,
-                       int *status_out) {
+                       int *status_out, long long clock_offset) {
     char names[SPOOL_BATCH][64];
+    long long caps[SPOOL_BATCH];
     int included[SPOOL_BATCH];
     DIR *dir;
     struct dirent *ent;
@@ -843,6 +862,30 @@ static int spool_flush(const struct config *c, char *response, size_t response_c
     closedir(dir);
     if (n == 0) return 0;
     qsort(names, (size_t)n, sizeof(names[0]), spool_cmp_name);
+    {
+        long long server_guess = epoch_seconds() + clock_offset;
+        for (i = 0; i < n; i++) {
+            long long ms = 0, cap;
+            spool_name_ms(names[i], &ms);
+            cap = ms / 1000LL;
+            if (cap < server_guess - 3LL * 86400LL || cap > server_guess + 5LL)
+                cap += clock_offset;
+            caps[i] = cap;
+        }
+        for (i = 1; i < n; i++) {
+            char key[64];
+            long long kcap = caps[i];
+            int j = i - 1;
+            snprintf(key, sizeof(key), "%s", names[i]);
+            while (j >= 0 && caps[j] > kcap) {
+                snprintf(names[j + 1], sizeof(names[j + 1]), "%s", names[j]);
+                caps[j + 1] = caps[j];
+                j--;
+            }
+            snprintf(names[j + 1], sizeof(names[j + 1]), "%s", key);
+            caps[j + 1] = kcap;
+        }
+    }
     used = snprintf(wrapped_buf, sizeof(wrapped_buf), "{\"items\":[");
     if (used <= 0) return 0;
     for (i = 0; i < n; i++) {
@@ -858,7 +901,7 @@ static int spool_flush(const struct config *c, char *response, size_t response_c
         qlen = strlen(queued_buf);
         add = snprintf(wrapped_buf + used, sizeof(wrapped_buf) - (size_t)used,
                        "%s{\"captured\":%lld,\"snapshot\":",
-                       count ? "," : "", ms / 1000LL);
+                       count ? "," : "", caps[i]);
         if (add <= 0 || (size_t)add + qlen + 4 >= sizeof(wrapped_buf) - (size_t)used) break;
         used += add;
         memcpy(wrapped_buf + used, queued_buf, qlen);
@@ -954,9 +997,11 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cloudprobe: cannot read config %s\n", path);
         return 2;
     }
+    long long clock_offset = 0;
     spool_select_dir(&c);
     printf("cloudprobe spool_dir=%s\n", c.spool_dir);
     fflush(stdout);
+    snprintf(detail, sizeof(detail), "spool=%s", c.spool_dir);
     snprintf(connect_bind_source, sizeof(connect_bind_source), "%s", c.bind_source);
     snprintf(connect_bind_interface, sizeof(connect_bind_interface), "%s", c.bind_interface);
     /*
@@ -981,6 +1026,7 @@ int main(int argc, char **argv) {
     if (!spool_dir_writable(c.spool_dir)) {
         printf("cloudprobe spool_dir=%s not writable as uid, fallback /tmp\n", c.spool_dir);
         snprintf(c.spool_dir, sizeof(c.spool_dir), "/tmp");
+        snprintf(detail, sizeof(detail), "spool=%s", c.spool_dir);
         fflush(stdout);
     }
 
@@ -1013,6 +1059,13 @@ int main(int argc, char **argv) {
         if (local_ok && c.spool_dir[0]) {
             long long ts_ms = snapshot_ts_ms(snap);
             if (ts_ms <= 0) ts_ms = now * 1000LL;
+            if (clock_offset != 0) {
+                long long approx_server = now + clock_offset;
+                long long ts_sec = ts_ms / 1000LL;
+                if (ts_sec < approx_server - 3LL * 86400LL
+                        || ts_sec > approx_server + 5LL)
+                    ts_ms = (ts_sec + clock_offset) * 1000LL;
+            }
             if (spool_enqueue(&c, ts_ms, snap)) {
                 queued_here = 1;
                 if (snapshot_stat_ok) {
@@ -1033,8 +1086,11 @@ int main(int argc, char **argv) {
                  seq, uptime, now, local_ok ? "true" : "false", detail);
         if (post_probe(&c, "/api/probe/heartbeat", hb, response_buf,
                        sizeof(response_buf), &hb_status) == 0 && hb_status / 100 == 2) {
+            long long server_now = response_server_now(response_buf);
+            if (server_now > 0) clock_offset = server_now - now;
             if (c.spool_dir[0]) {
-                int flushed = spool_flush(&c, response_buf, sizeof(response_buf), &snap_status);
+                int flushed = spool_flush(&c, response_buf, sizeof(response_buf), &snap_status,
+                                          clock_offset);
                 if (flushed > 0) {
                     snprintf(detail_next, sizeof(detail_next), "ok");
                 } else if (flushed < 0) {
