@@ -11,3 +11,10 @@
     活动窗口内5秒、平时30秒；boot 后 startPersistentProbe 设 120秒 warm-up，加速 DSI 状态回齐。
   - 前端说明改为“行车约5秒，停车通常约30秒，解锁/门窗动作会即时触发采集”。
 - 仍需实车验证：下次装新 VWCloudSense.jar 后，解锁/锁车后应迅速出现新快照，不会再拿 30 秒前状态。
+
+## 实车 12:14 第二次安装后校正
+
+- 首次 3435365 把 DSICarComfort(DoorLocking/Sunroof) 与 AirCondition.updateAirconPureAirExtended 的**所有合法回调**都无条件设为活动，结果 warm-up 过后仍持续5s（心跳 uptime 109..143 都是5~6s，直到164才变 ~25s）。
+- 改成只保留：锁车/Clamp、门位掩码变化、非P/N换挡触发活动窗口；DSICarComfort/Aircon 不再无条件唤醒。
+- 12:14 重新装 41369B jar 并软重启。boot后 12:14:56 uptime42 起5s warm-up；12:16:58 uptime165 → 12:17:24 uptime190（约26s），说明活动窗口结束后已回30s idle。
+- 重启后门/窗/屋顶/后备箱状态均 known=false；位置恢复。首次5s阶段持续约2分钟。

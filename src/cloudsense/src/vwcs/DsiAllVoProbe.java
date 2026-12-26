@@ -663,15 +663,6 @@ final class DsiAllVoProbe {
                             || "updateClampSignal".equals(methodName))) {
                     noteActivityWake();
                 }
-                if ("DSICarComfort".equals(svcKey)
-                        && (methodName.indexOf("DoorLocking") >= 0
-                            || methodName.indexOf("Sunroof") >= 0)) {
-                    noteActivityWake();
-                }
-                if ("DSICarAirCondition".equals(svcKey)
-                        && "updateAirconPureAirExtended".equals(methodName)) {
-                    noteActivityWake();
-                }
             }
         }
     }
