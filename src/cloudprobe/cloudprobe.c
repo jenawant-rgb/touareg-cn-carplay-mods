@@ -1000,7 +1000,6 @@ int main(int argc, char **argv) {
     spool_select_dir(&c);
     printf("cloudprobe spool_dir=%s\n", c.spool_dir);
     fflush(stdout);
-    snprintf(detail, sizeof(detail), "spool=%s", c.spool_dir);
     snprintf(connect_bind_source, sizeof(connect_bind_source), "%s", c.bind_source);
     snprintf(connect_bind_interface, sizeof(connect_bind_interface), "%s", c.bind_interface);
     /*
@@ -1025,7 +1024,6 @@ int main(int argc, char **argv) {
     if (!spool_dir_writable(c.spool_dir)) {
         printf("cloudprobe spool_dir=%s not writable as uid, fallback /tmp\n", c.spool_dir);
         snprintf(c.spool_dir, sizeof(c.spool_dir), "/tmp");
-        snprintf(detail, sizeof(detail), "spool=%s", c.spool_dir);
         fflush(stdout);
     }
 
@@ -1079,10 +1077,14 @@ int main(int argc, char **argv) {
             snprintf(detail, sizeof(detail), "local_%d", local_code);
             snprintf(detail_next, sizeof(detail_next), "%s", detail);
         }
-        snprintf(hb, sizeof(hb),
-                 "{\"seq\":%lld,\"uptime\":%lld,\"sent\":%lld,"
-                 "\"snapshot\":%s,\"detail\":\"%s\"}",
-                 seq, uptime, now, local_ok ? "true" : "false", detail);
+        {
+            char detail_hb[40];
+            snprintf(detail_hb, sizeof(detail_hb), "%s;spool=%s", detail, c.spool_dir);
+            snprintf(hb, sizeof(hb),
+                     "{\"seq\":%lld,\"uptime\":%lld,\"sent\":%lld,"
+                     "\"snapshot\":%s,\"detail\":\"%s\"}",
+                     seq, uptime, now, local_ok ? "true" : "false", detail_hb);
+        }
         if (post_probe(&c, "/api/probe/heartbeat", hb, response_buf,
                        sizeof(response_buf), &hb_status) == 0 && hb_status / 100 == 2) {
             long long server_now = response_server_now(response_buf);

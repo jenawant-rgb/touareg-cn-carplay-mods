@@ -34,3 +34,9 @@
 - 过渡：云端对于整批 min(captured)>now+5 的旧校准版数据也临时 `shift=now-max(captured)` 拉回现在，
   已使 10:24:01 起恢复；客户端修好后会传正常时间，server fallback 不再触发。
 - 仍需再装 U盘 的 CloudProbe；首次 detail spool=... 仍待验证。
+
+## 10:24 后补充：detail 每次带 spool 路径
+
+- 10:21 首条心跳 `detail=pending`：第一次网络请求失败后，原本只放在初始 detail 里的 spool 路径丢了。
+- 改为**每次** heartbeat 的 detail 都拼成 `<状态>;spool=<spool_dir>`，截断在 server 的 40 字符上限内。
+  现在查最新 heartbeat 就能知道 SD 是否生效（如 `ok;spool=/fs/sda0/cloudprobe_spool` 或 `.../tmp`）。
