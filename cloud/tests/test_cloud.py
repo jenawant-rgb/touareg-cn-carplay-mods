@@ -987,6 +987,31 @@ def test_fuel_events_are_detected_and_aggregated(client):
     assert data["series"]
 
 
+def test_stepwise_refill_rise_merges_into_one_event(client):
+    now = int(time.time())
+    c = client
+    c.post("/api/session", json={"key": OWNER})
+    # One physical fill: gauge settles 16 -> 26 -> 29, then 57 after starting.
+    feeds = [
+        (now - 420, 16, 85, 108305, True, 0),
+        (now - 360, 16, 85, 108305, True, 0),
+        (now - 300, 26, 160, 108305, True, 0),
+        (now - 240, 29, 180, 108305, True, 0),
+        (now - 60, 57, 380, 108305, False, 9),
+    ]
+    for ts, fuel, rng, odo, parked, speed in feeds:
+        p = sample(ts, fuelPct=fuel, rangeKm=rng, odoKm=odo, parked=parked, speedKmh=speed)
+        assert c.post("/api/snapshots", json=p, headers=AUTH).is_success
+    fuel = c.get("/api/dashboard").json()["fuel"]
+    assert len(fuel["events"]) == 1
+    ev = fuel["events"][0]
+    assert (ev["before_pct"], ev["after_pct"]) == (16, 57)
+    assert ev["liters_est"] == 36.9
+    assert ev["at"] == now - 300
+    assert fuel["summary"]["fills"] == 1
+    assert fuel["summary"]["totalLiters"] == 36.9
+
+
 def test_alerts_seen_and_tank_capacity_settings(client):
     now = int(time.time())
     assert client.post("/api/session", json={"key": OWNER}).is_success

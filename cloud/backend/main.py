@@ -938,7 +938,35 @@ def detect_fuel_events(rows):
                     )
                 )
         previous = (fuel, data.get("rangeKm"))
-    return found
+    return _merge_fuel_events(found)
+
+
+def _merge_fuel_events(events, max_gap=900):
+    """Collapse one physical refill whose gauge settles in several steps.
+
+    While stationary at the same odometer, the tank reading can climb e.g.
+    16 -> 26 -> 29 -> 57 over a couple of minutes (and again when the car
+    starts moving). Those are one fill, not multiple fills. Merge consecutive
+    detected rises when the odometer is unchanged (within 1 km rounding) and
+    the gap is <= 15 minutes. Keep the first detection time and baseline, but
+    use the final stabilized level for the total filled.
+    """
+    merged = []
+    for event in events:
+        if merged:
+            last = merged[-1]
+            a, b = last.get("odo_km"), event.get("odo_km")
+            same_odo = a is not None and b is not None and abs(b - a) <= 1.0
+            gap = event.get("at", 0) - last.get("at", 0)
+            if same_odo and 0 <= gap <= max_gap:
+                last["after_pct"] = round(max(last["after_pct"], event["after_pct"]), 1)
+                last["odo_km"] = b
+                last["liters_est"] = round(
+                    (last["after_pct"] - last["before_pct"]) / 100 * TANK_CAPACITY_L, 1
+                )
+                continue
+        merged.append(dict(event))
+    return merged
 
 
 class Simulation(BaseModel):
@@ -1830,15 +1858,33 @@ def create_app(
 
     def save_fuel_events(rows):
         found = detect_fuel_events(rows)
-        if not found:
+        if not rows:
             return
+        oldest = min(row["captured"] for row in rows)
+        found_by_at = {event["at"]: event for event in found}
         try:
             with engine.begin() as conn:
                 existing = set(
-                    conn.execute(select(fuel_events.c.at)).scalars().all()
+                    conn.execute(
+                        select(fuel_events.c.at).where(fuel_events.c.at >= oldest)
+                    )
+                    .scalars()
+                    .all()
                 )
+                # Reconcile only the window represented by rows: remove stale
+                # split events (e.g. 16->26 then 29->57) after merging rules
+                # change, without touching older historical events.
+                stale = existing - set(found_by_at)
+                for at in stale:
+                    conn.execute(delete(fuel_events).where(fuel_events.c.at == at))
                 for event in found:
-                    if event["at"] not in existing:
+                    if event["at"] in existing:
+                        conn.execute(
+                            fuel_events.update()
+                            .where(fuel_events.c.at == event["at"])
+                            .values(**event)
+                        )
+                    else:
                         conn.execute(fuel_events.insert().values(**event))
         except IntegrityError:
             pass
