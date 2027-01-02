@@ -932,6 +932,46 @@ def test_trip_prefers_tank_level_result_when_it_has_a_valid_average(client):
     assert trip["fuelUsedLSource"] == "fuel_level"
 
 
+def test_trip_records_deduplicate_same_end_with_shifted_start(tmp_path):
+    import json
+    import sqlite3
+
+    db = tmp_path / "trip_dedupe.db"
+    app = create_app(False, f"sqlite:///{db}", OWNER, DEVICE)
+    now = int(time.time())
+    with TestClient(app, base_url="https://testserver") as c:
+        c.post("/api/session", json={"key": OWNER})
+        enable_trip_recording(c)
+        for ts, odo, speed in [
+            (now - 300, 1000, 0),
+            (now - 270, 1001, 20),
+            (now - 240, 1003, 20),
+            (now - 210, 1004, 0),
+        ]:
+            assert c.post(
+                "/api/snapshots",
+                json=sample(ts, odoKm=odo, speedKmh=speed, parked=speed == 0),
+                headers=AUTH,
+            ).is_success
+        first = c.get("/api/dashboard").json()["trips"][0]
+        # Simulate the old rolling-window bug: same finished trip, later start
+        # and shorter partial km, already stored under a second primary key.
+        old = c.get("/api/trips").json()["items"][0]
+        alias = dict(old)
+        alias["start"] = first["start"] + 5
+        alias["km"] = 2.0
+        with sqlite3.connect(db) as conn:
+            conn.execute(
+                "insert into trip_records(start,end,km,payload,recorded) values(?,?,?,?,?)",
+                (alias["start"], alias["end"], alias["km"], json.dumps(alias), 0),
+            )
+        # Dashboard reconciliation keeps one logical trip for this end.
+        assert c.get("/api/dashboard").is_success
+        listing = c.get("/api/trips?pageSize=100").json()
+        assert listing["total"] == 1
+        assert listing["items"][0]["km"] == 3.0
+        assert listing["items"][0]["start"] == first["start"]
+
 def test_trip_endpoint_uses_last_valid_in_trip_position_when_park_has_no_gps(client):
     now = int(time.time())
     c = client

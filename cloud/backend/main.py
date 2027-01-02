@@ -2048,23 +2048,45 @@ def create_app(
                         )
                     ).all()
                 }
+                # A trip's start snapshot eventually falls out of the rolling
+                # 8640-row window. Recomputing then yields the same finished trip
+                # (same end snapshot) with a later start; old code inserted a new
+                # primary-key row each time, inflating daily km (e.g. Dec 27 had
+                # 375 rows for 4 real trips). Collapse by the stable end time and
+                # keep the earliest/most complete copy.
+                by_end = {}
+                for start, (payload, deleted_at) in existing.items():
+                    if deleted_at is not None or not isinstance(payload, dict):
+                        continue
+                    end = payload.get("end")
+                    if end is not None:
+                        by_end.setdefault(end, []).append(start)
+                for end, starts in list(by_end.items()):
+                    if len(starts) <= 1:
+                        continue
+                    keep = max(
+                        starts,
+                        key=lambda start: (
+                            existing[start][0].get("km") or 0,
+                            -start,
+                        ),
+                    )
+                    for start in starts:
+                        if start == keep:
+                            continue
+                        conn.execute(
+                            delete(trip_records).where(trip_records.c.start == start)
+                        )
+                        existing.pop(start, None)
+                    by_end[end] = [keep]
+
                 for trip in items:
                     old, deleted_at = existing.get(trip["start"], (None, None))
                     if deleted_at is not None:
                         continue
                     if old == trip:
                         continue
-                    if old is None:
-                        conn.execute(
-                            trip_records.insert().values(
-                                start=trip["start"],
-                                end=trip["end"],
-                                km=trip["km"],
-                                payload=trip,
-                                recorded=now,
-                            )
-                        )
-                    else:
+                    if old is not None:
                         conn.execute(
                             trip_records.update()
                             .where(trip_records.c.start == trip["start"])
@@ -2075,6 +2097,33 @@ def create_app(
                                 recorded=now,
                             )
                         )
+                        existing[trip["start"]] = (trip, None)
+                        continue
+                    peers = by_end.get(trip["end"], [])
+                    if peers:
+                        peer_start = peers[0]
+                        peer_payload = existing[peer_start][0]
+                        if (peer_payload.get("km") or 0) >= (trip.get("km") or 0):
+                            # Same finished trip computed again after the start
+                            # row fell out of the rolling window; keep the older
+                            # complete record, do not duplicate it.
+                            continue
+                        for start in peers:
+                            conn.execute(
+                                delete(trip_records).where(trip_records.c.start == start)
+                            )
+                            existing.pop(start, None)
+                    conn.execute(
+                        trip_records.insert().values(
+                            start=trip["start"],
+                            end=trip["end"],
+                            km=trip["km"],
+                            payload=trip,
+                            recorded=now,
+                        )
+                    )
+                    existing[trip["start"]] = (trip, None)
+                    by_end[trip["end"]] = [trip["start"]]
         except IntegrityError:
             pass
 
