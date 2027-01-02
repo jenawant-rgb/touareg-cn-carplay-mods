@@ -502,6 +502,11 @@ class TripRecording(BaseModel):
     enabled: bool
 
 
+class TripMergeGap(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    minutes: int = Field(ge=0, le=120)
+
+
 class ParkingPlaceDelete(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     lat: float = Field(ge=-90, le=90)
@@ -857,10 +862,10 @@ def trip_track(segment, start_position):
     return track
 
 
-def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False):
-    """Estimate trips only from contiguous movement with an observed parking event."""
+def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False, merge_gap_s=0):
+    """Estimate trips; optionally merge P-stop breaks no longer than merge_gap_s."""
     ordered = list(reversed(rows))
-    result, start_index, start_position, prev_t = [], None, None, None
+    result, spans, start_index, start_position, prev_t = [], [], None, None, None
     last_position = None
     for index, row in enumerate(ordered):
         t, data = row["captured"], row["data"]
@@ -901,10 +906,55 @@ def trips(rows, tank_capacity=TANK_CAPACITY_L, with_track=False):
                 if with_track:
                     item["track"] = trip_track(segment, item.get("startPosition"))
                 result.append(item)
+                spans.append((start_index, index))
             start_index = None
             start_position = None
         if data.get("position"):
             last_position = data["position"]
+
+    if merge_gap_s > 0 and len(result) > 1:
+        groups = []
+        for index, item in enumerate(result):
+            if groups and item["start"] - result[groups[-1][-1]]["end"] <= merge_gap_s:
+                groups[-1].append(index)
+            else:
+                groups.append([index])
+        if any(len(group) > 1 for group in groups):
+            merged = []
+            for group in groups:
+                if len(group) == 1:
+                    merged.append(result[group[0]])
+                    continue
+                first_index, last_index = group[0], group[-1]
+                span_start = spans[first_index][0]
+                span_end = spans[last_index][1]
+                segment = ordered[span_start : span_end + 1]
+                item = dict(
+                    start=result[first_index]["start"],
+                    end=result[last_index]["end"],
+                    km=round(
+                        ordered[span_end]["data"]["odoKm"]
+                        - ordered[span_start]["data"]["odoKm"],
+                        1,
+                    ),
+                    position=result[last_index].get("position"),
+                    startPosition=result[first_index].get("startPosition"),
+                )
+                item.update(trip_metrics(segment, tank_capacity))
+                if item["position"] is None:
+                    for row in reversed(segment):
+                        pos = row["data"].get("position")
+                        if pos:
+                            item["lastKnownPosition"] = dict(
+                                lat=pos.get("lat"),
+                                lon=pos.get("lon"),
+                                captured=row["captured"],
+                            )
+                            break
+                if with_track:
+                    item["track"] = trip_track(segment, item.get("startPosition"))
+                merged.append(item)
+            result = merged
     return result[::-1]
 
 
@@ -1048,6 +1098,15 @@ def create_app(
             return int(float(read_setting("trip_recording_since", 0) or 0))
         except (TypeError, ValueError):
             return 0
+
+    def trip_merge_minutes():
+        try:
+            value = int(float(read_setting("trip_merge_minutes", 10)))
+            if 0 <= value <= 120:
+                return value
+        except (TypeError, ValueError):
+            pass
+        return 10
 
     def tank_capacity():
         try:
@@ -1354,6 +1413,12 @@ def create_app(
             write_setting("trip_recording_enabled", "0")
         notify_live()
         return {"ok": True, "enabled": payload.enabled}
+
+    @app.post("/api/trip-merge", dependencies=[Depends(viewer)])
+    def set_trip_merge(payload: TripMergeGap):
+        write_setting("trip_merge_minutes", payload.minutes)
+        notify_live()
+        return {"ok": True, "minutes": payload.minutes}
 
     @app.post("/api/maintenance", dependencies=[Depends(viewer)])
     def set_maintenance(payload: Maintenance, background_tasks: BackgroundTasks):
@@ -2080,7 +2145,7 @@ def create_app(
                         existing.pop(start, None)
                     by_end[end] = [keep]
 
-                for trip in items:
+                for trip in sorted(items, key=lambda item: item.get("start", 0)):
                     old, deleted_at = existing.get(trip["start"], (None, None))
                     if deleted_at is not None:
                         continue
@@ -2097,6 +2162,14 @@ def create_app(
                                 recorded=now,
                             )
                         )
+                        old_end = old.get("end") if isinstance(old, dict) else None
+                        if old_end != trip["end"]:
+                            if old_end in by_end:
+                                by_end[old_end] = [
+                                    start for start in by_end[old_end]
+                                    if start != trip["start"]
+                                ]
+                            by_end.setdefault(trip["end"], []).append(trip["start"])
                         existing[trip["start"]] = (trip, None)
                         continue
                     peers = by_end.get(trip["end"], [])
@@ -2124,6 +2197,25 @@ def create_app(
                     )
                     existing[trip["start"]] = (trip, None)
                     by_end[trip["end"]] = [trip["start"]]
+                # If short P-stops were merged, previously stored sub-trips are
+                # contained inside the merged interval. Remove them so daily
+                # stats do not count both the merged trip and its old pieces.
+                item_starts = {trip["start"] for trip in items}
+                remaining = conn.execute(
+                    select(trip_records.c.start, trip_records.c.end).where(
+                        trip_records.c.deleted_at.is_(None)
+                    )
+                ).all()
+                for rec_start, rec_end in remaining:
+                    if rec_start in item_starts:
+                        continue
+                    if any(
+                        trip["start"] <= rec_start and rec_end <= trip["end"]
+                        for trip in items
+                    ):
+                        conn.execute(
+                            delete(trip_records).where(trip_records.c.start == rec_start)
+                        )
         except IntegrityError:
             pass
 
@@ -2363,7 +2455,7 @@ def create_app(
             rows = recent_rows()
         save_fuel_events(rows)
         if trip_recording_enabled():
-            save_recordable_trips(trips(rows, tank_capacity(), True), rows)
+            save_recordable_trips(trips(rows, tank_capacity(), True, trip_merge_minutes() * 60), rows)
 
 
     def maintenance_plan_payload():
@@ -3011,14 +3103,6 @@ def create_app(
 
 
     def parking_history_payload(rows, limit=20):
-        current = next(
-            (
-                row
-                for row in rows
-                if row["data"].get("parked") is True and row["data"].get("position")
-            ),
-            None,
-        )
         stored_payloads = []
         with engine.connect() as conn:
             stored_payloads = (
@@ -3036,13 +3120,12 @@ def create_app(
             )
         result, seen = [], set()
         sources = []
-        if current is not None:
-            sources.append(
-                (
-                    current["captured"],
-                    current["data"].get("position"),
-                )
-            )
+        # Include every parked snapshot, not only the latest one. Short P stops
+        # are now merged into one trip, but they are still useful as "recent
+        # parking places" (the place key dedupes repeat parked snapshots).
+        for row in rows:
+            if row["data"].get("parked") is True and row["data"].get("position"):
+                sources.append((row["captured"], row["data"].get("position")))
         for payload in stored_payloads:
             end_position = payload.get("position")
             if end_position:
@@ -3115,7 +3198,7 @@ def create_app(
                     .all()
                 )
                 controls = dict(actions=actions, reason=reason, history=history)
-        all_trips = trips(rows, tank_capacity(), True)
+        all_trips = trips(rows, tank_capacity(), True, trip_merge_minutes() * 60)
         trip_enabled = trip_recording_enabled()
         trip_since = trip_recording_since() if trip_enabled else None
         if trip_enabled:
@@ -3200,6 +3283,7 @@ def create_app(
                 for trip in visible_trips[:50]
             ],
             tripRecording=dict(enabled=trip_enabled, since=trip_since),
+            tripMergeMinutes=trip_merge_minutes(),
             analytics=dict(
                 days=daily,
                 week=week_summary(daily, now),
@@ -3390,7 +3474,7 @@ def create_app(
             raise HTTPException(404, "行程记录未开启")
         since = trip_recording_since()
         received_by_capture = {row["captured"]: row["received"] for row in rows}
-        for trip in trips(rows, tank_capacity(), True):
+        for trip in trips(rows, tank_capacity(), True, trip_merge_minutes() * 60):
             if trip["start"] == start and (
                 not since or received_by_capture.get(trip["end"], 0) >= since
             ):

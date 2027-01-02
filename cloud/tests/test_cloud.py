@@ -872,6 +872,9 @@ def test_trip_onboard_fallback_needs_l100km_unit_and_short_tank_drop_is_replaced
     c = client
     assert c.post("/api/session", json={"key": OWNER}).is_success
     enable_trip_recording(c)
+    # This test is about onboard L/100km fallback, not short-stop merging.
+    # Disable merging so its two separate fixtures remain separate trips.
+    assert c.post("/api/trip-merge", json={"minutes": 0}).is_success
 
     def post_trip(start, end, odo_start, odo_end, fuel_start, fuel_end, unit):
         times = [start, start + 30, start + 60, end]
@@ -930,6 +933,65 @@ def test_trip_prefers_tank_level_result_when_it_has_a_valid_average(client):
     assert trip["avgL100Source"] == "fuel_level"
     assert trip["fuelUsedL"] == 0.9
     assert trip["fuelUsedLSource"] == "fuel_level"
+
+
+def test_short_p_stop_merges_trips_default_10_minutes_and_setting_roundtrip(client):
+    now = int(time.time())
+    c = client
+    c.post("/api/session", json={"key": OWNER})
+    enable_trip_recording(c)
+    for ts, odo, speed, parked in [
+        (now - 3600, 1000, 20, False),
+        (now - 3590, 1001, 0, True),
+        # 290 s after the first P stop, still within the default 600 s.
+        (now - 3300, 1001, 20, False),
+        (now - 3290, 1003, 0, True),
+    ]:
+        assert c.post(
+            "/api/snapshots",
+            json=sample(ts, odoKm=odo, speedKmh=speed, parked=parked),
+            headers=AUTH,
+        ).is_success
+    view = c.get("/api/dashboard").json()
+    assert view["tripMergeMinutes"] == 10
+    assert len(view["trips"]) == 1
+    assert (view["trips"][0]["start"], view["trips"][0]["end"]) == (now - 3600, now - 3290)
+    assert view["trips"][0]["km"] == 3.0
+    assert c.get("/api/trips").json()["total"] == 1
+
+    assert c.post("/api/trip-merge", json={"minutes": 0}).is_success
+    view = c.get("/api/dashboard").json()
+    assert view["tripMergeMinutes"] == 0
+    assert len(view["trips"]) == 2
+    assert c.get("/api/trips").json()["total"] == 2
+    assert c.post("/api/trip-merge", json={"minutes": 10}).is_success
+    view = c.get("/api/dashboard").json()
+    assert len(view["trips"]) == 1
+    assert c.get("/api/trips").json()["total"] == 1
+    assert c.post("/api/trip-merge", json={"minutes": 121}).status_code == 422
+    assert c.post("/api/trip-merge", json={"minutes": -1}).status_code == 422
+
+
+def test_trip_merge_threshold_does_not_join_long_stops(client):
+    now = int(time.time())
+    c = client
+    c.post("/api/session", json={"key": OWNER})
+    enable_trip_recording(c)
+    for ts, odo, speed, parked in [
+        (now - 5000, 1000, 20, False),
+        (now - 4990, 1001, 0, True),
+        # 700 s gap: longer than the default 600 s.
+        (now - 4290, 1001, 20, False),
+        (now - 4280, 1002, 0, True),
+    ]:
+        assert c.post(
+            "/api/snapshots",
+            json=sample(ts, odoKm=odo, speedKmh=speed, parked=parked),
+            headers=AUTH,
+        ).is_success
+    assert len(c.get("/api/dashboard").json()["trips"]) == 2
+    assert c.post("/api/trip-merge", json={"minutes": 15}).is_success
+    assert len(c.get("/api/dashboard").json()["trips"]) == 1
 
 
 def test_trip_records_deduplicate_same_end_with_shifted_start(tmp_path):

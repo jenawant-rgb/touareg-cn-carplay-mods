@@ -1929,6 +1929,58 @@ function TripRecordingToggle({ enabled, reload }) {
   );
 }
 
+function TripMergeForm({ value, reload }) {
+  const [minutes, setMinutes] = useState(value ?? 10);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    setMinutes(value ?? 10);
+  }, [value]);
+  async function submit(e) {
+    e.preventDefault();
+    const n = Number(minutes);
+    if (!Number.isInteger(n) || n < 0 || n > 120) {
+      setMessage("请输入 0–120 之间的整数分钟（0 表示关闭）。");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api("trip-merge", "POST", { minutes: n });
+      await reload();
+      setMessage(n === 0 ? "已关闭行程合并。" : `P 档停车后 ${n} 分钟内再次起步会并入同一行程。`);
+    } catch {
+      setMessage("保存失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="password-form trip-merge-form" onSubmit={submit}>
+      <h3>
+        <Route size={18} aria-hidden="true" />
+        行程合并间隔
+      </h3>
+      <label>
+        停车合并间隔（分钟）· 默认 10
+        <input
+          type="number"
+          min={0}
+          max={120}
+          step={1}
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value)}
+          required
+        />
+      </label>
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? "正在保存…" : "保存行程合并间隔"}
+      </button>
+      {message && <small role="status">{message}</small>}
+      <small>P 档停车后在此时间内再次起步，自动并入同一行程（不要求锁车）；0 表示关闭合并。</small>
+    </form>
+  );
+}
 function TankCapacityForm({ value, reload }) {
   const [capacity, setCapacity] = useState(value ?? 90);
   const [busy, setBusy] = useState(false);
@@ -2485,6 +2537,9 @@ function App() {
               </section>
               {!state.demo && (
                 <>
+                  <section className="settings-card">
+                    <TripMergeForm value={state.tripMergeMinutes} reload={reload} />
+                  </section>
                   <section className="settings-card">
                     <TankCapacityForm value={state.fuel?.tankCapacityL} reload={reload} />
                   </section>
