@@ -293,15 +293,19 @@ function Measures({ d }) {
         ["预计续航", d.rangeKm, "km"],
         ["剩余油量", d.fuelPct, "%"],
         ["累计里程", d.odoKm, "km"],
-      ].map(([label, n, unit]) => (
-        <div key={label}>
-          <small>{label}</small>
-          <b>
-            {fmt(n)}
-            {n != null && <em>{unit}</em>}
-          </b>
-        </div>
-      ))}
+      ].map(([label, n, unit]) => {
+        const lowFuel = label === "剩余油量" && n != null && n < 20;
+        return (
+          <div key={label}>
+            <small>{label}</small>
+            <b className={lowFuel ? "fuel-low-value" : undefined}>
+              {lowFuel && <TriangleAlert className="fuel-warning-icon" size={22} aria-hidden="true" />}
+              {fmt(n)}
+              {n != null && <em>{unit}</em>}
+            </b>
+          </div>
+        );
+      })}
     </div>
   );
 }

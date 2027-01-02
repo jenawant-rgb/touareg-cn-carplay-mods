@@ -285,6 +285,17 @@ em {
   margin-left: 3px;
   letter-spacing: 0;
 }
+.fuel-low-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.fuel-warning-icon {
+  flex: none;
+  color: #b92d28;
+  stroke-width: 2.4;
+}
 .fuel {
   height: 6px;
   border-radius: 8px;
