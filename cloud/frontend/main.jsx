@@ -1674,6 +1674,7 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
   }
   const fills = events.map((e) => ({ label: shortDate(e.at), value: e.liters_est }));
   const consumption = events.map((e) => e.avgL100);
+  const consumptionEvents = events.filter((e) => typeof e.avgL100 === "number");
   const week = analytics?.week;
   const recentDays = (analytics?.days || []).slice(-7).map((d) => ({
     label: d.day.slice(5), value: d.km,
@@ -1791,8 +1792,17 @@ function FuelAnalytics({ data, trips, analytics, latest }) {
         <ChartLine size={18} aria-hidden="true" />
         每箱油平均油耗 <small>L/100km · 逐次加油</small>
       </h3>
-      {consumption.filter((v) => v != null).length ? (
+      {consumptionEvents.length >= 2 ? (
         <TrendChart label="每箱油平均油耗" values={consumption} unit="L/100km" color="#b37518" />
+      ) : consumptionEvents.length === 1 ? (
+        <div className="consumption-single" aria-label="上一箱平均油耗">
+          <b>{consumptionEvents[0].avgL100.toFixed(1)}<em>L/100km</em></b>
+          <small>
+            上一箱 {consumptionEvents[0].distanceKm != null ? `${consumptionEvents[0].distanceKm} km` : "里程不足"}
+            {consumptionEvents[0].liters_est != null ? ` · 约 ${consumptionEvents[0].liters_est} L` : ""}
+            ；再记录一次加油后显示逐箱趋势
+          </small>
+        </div>
       ) : (
         <div className="chart-empty">{events.length ? "需要至少两段加油记录才能算区间油耗" : "还没检测到加油记录。检测到油量与续航同时明显上升后会自动记一笔。"}</div>
       )}

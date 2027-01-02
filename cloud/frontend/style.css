@@ -1128,6 +1128,31 @@ dialog.mapdialog[open] {
 .trend { display: block; width: 100%; height: auto; margin: 4px 0 14px; }
 .chart-empty { color: var(--muted); padding: 14px 4px; font-size: 13px; }
 .chart-empty.small { padding: 0; }
+.consumption-single {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 10px 2px 2px;
+}
+.consumption-single b {
+  color: #a86513;
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 650;
+}
+.consumption-single em {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+}
+.consumption-single small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .bars {
   display: flex;
   align-items: flex-end;
